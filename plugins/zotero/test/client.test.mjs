@@ -72,6 +72,8 @@ test("a seal posts the document and its claims, and returns the lockfile's hash 
   assert.deepEqual(await seal(s, doc), { ok: true, hash: "ab".repeat(32), draft: { id: "d1", url: "https://naulon.app/o/me/research/manuscripts/d1" } });
   assert.equal(sent[0].url, `${API}${SEAL_PATH}`);
   assert.deepEqual(sent[0].body, doc);
+  const scope = session([[403, {}, { "www-authenticate": 'Bearer error="insufficient_scope", scope="account:write"' }]]);
+  assert.deepEqual(await seal(scope.s, doc), { ok: false, reason: "allow_drafts" }, "a seal without draft access asks to connect again, not to allow checks");
   const busy = session([[409, { error: "draft_busy" }, { "retry-after": "5" }]]);
   assert.deepEqual(await seal(busy.s, doc), { ok: false, reason: "busy", retryAfterSec: 5 });
   const review = session([[202, { status: "in_review", changes: 2, draft: { id: "d1", url: "u" } }]]);
@@ -118,4 +120,7 @@ test("the item's last seal is kept as a note that reads back, and only from its 
   assert.equal(lockOf(lockNoteOf({ ...rec, url: "https://evil.example/o/me/research/manuscripts/d1" }, {}), naulon), null);
   assert.equal(lockOf(lockNoteOf({ ...rec, url: "https://naulon.app.evil.example/x" }, {}), naulon), null);
   assert.equal(lockOf(html, "https://staging.example"), null);
+  const local = { ...rec, url: "http://localhost:11000/o/me/research/manuscripts/d1" };
+  assert.deepEqual(lockOf(lockNoteOf(local, {}), "http://localhost:11000"), local, "a local naulon serves http on this computer");
+  assert.equal(lockOf(lockNoteOf({ ...rec, url: "http://naulon.app/x" }, {}), "http://naulon.app"), null, "plain http elsewhere is refused");
 });

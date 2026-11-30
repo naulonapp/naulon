@@ -318,10 +318,23 @@ function say(statusEl, id, args) {
   statusEl.ownerDocument.l10n.setAttributes(statusEl, id, args);
 }
 
-const REFUSAL_LINKS = {
-  allow_checks: () => `${portal()}/connected-apps`,
-  no_credits: () => `${portal()}/o/me/research`,
+/** What the link after a refusal does: open the page in naulon where it is fixed, or sign in again. */
+const REFUSAL_ACTIONS = {
+  allow_checks: () => Z.launchURL(`${portal()}/connected-apps`),
+  no_credits: () => Z.launchURL(`${portal()}/o/me/research`),
+  allow_drafts: () => connect().catch((err) => log(`connect failed: ${err}`)),
 };
+
+/**
+ * The last line said in a paper's section, kept so the redraw that follows a pin, a check or a seal
+ * says it again. The new status region is inserted empty and filled a moment later, so a screen
+ * reader announces it rather than missing a region that arrived already full.
+ */
+const carried = new Map();
+function tell(paper, statusEl, apply) {
+  apply(statusEl);
+  carried.set(paper.id, apply);
+}
 
 /** Tells the person why a call did not go through, with a link when naulon is where it is fixed. */
 function sayRefusal(statusEl, r) {
@@ -329,8 +342,8 @@ function sayRefusal(statusEl, r) {
   statusEl.replaceChildren();
   const line = el(doc, "span", { l10n: [`naulon-refused-${r.reason.replace(/_/g, "-")}`, r.retryAfterSec ? { minutes: Math.max(1, Math.ceil(r.retryAfterSec / 60)) } : undefined] });
   statusEl.append(line);
-  const link = REFUSAL_LINKS[r.reason];
-  if (link) statusEl.append(" ", el(doc, "a", { href: "#", l10n: [`naulon-refused-${r.reason.replace(/_/g, "-")}-link`], on: { click: (e) => { e.preventDefault(); Z.launchURL(link()); } } }));
+  const act = REFUSAL_ACTIONS[r.reason];
+  if (act) statusEl.append(" ", el(doc, "a", { href: "#", l10n: [`naulon-refused-${r.reason.replace(/_/g, "-")}-link`], on: { click: (e) => { e.preventDefault(); act(); } } }));
   if (r.reason === "reconnect") changed();
 }
 
@@ -369,22 +382,22 @@ function pinRow(doc, paper, { note, pin }, statusEl, canWrite) {
   checkButton.addEventListener("click", async () => {
     const refusal = refuseSentence(textarea.value);
     if (refusal) {
-      say(statusEl, `naulon-sentence-${refusal.replace(/_/g, "-")}`);
+      tell(paper, statusEl, (el) => say(el, `naulon-sentence-${refusal.replace(/_/g, "-")}`));
       textarea.focus();
       return;
     }
     checkButton.disabled = true;
-    say(statusEl, "naulon-checking");
+    tell(paper, statusEl, (el) => say(el, "naulon-checking"));
     try {
       const current = await saveSentence();
       const r = await check(session(), { work: current.work, sentence: current.sentence, pin: current.text });
-      if (!r.ok) return sayRefusal(statusEl, r);
+      if (!r.ok) return tell(paper, statusEl, (el) => sayRefusal(el, r));
       const grade = gradeOf(r.grade, new Date().toISOString());
       await writePin(paper, note, { ...current, grade });
-      say(statusEl, "naulon-checked");
+      tell(paper, statusEl, (el) => say(el, "naulon-checked"));
     } catch (err) {
       log(`check failed: ${err}`);
-      say(statusEl, "naulon-refused-unavailable");
+      tell(paper, statusEl, (el) => say(el, "naulon-refused-unavailable"));
     } finally {
       checkButton.disabled = false;
     }
@@ -392,7 +405,7 @@ function pinRow(doc, paper, { note, pin }, statusEl, canWrite) {
   const remove = el(doc, "button", { class: "naulon-remove", disabled: !canWrite, l10n: ["naulon-remove"], on: { click: async () => {
     note.deleted = true;
     await note.saveTx();
-    say(statusEl, "naulon-removed");
+    tell(paper, statusEl, (el) => say(el, "naulon-removed"));
   } } });
   return el(doc, "li", { class: "naulon-pin" },
     el(doc, "blockquote", { class: "naulon-passage", text: pin.text }),
@@ -410,7 +423,7 @@ function sealBlock(doc, paper, pins, statusEl) {
   const button = el(doc, "button", { class: "naulon-seal", disabled: withSentence.length === 0, l10n: ["naulon-seal"] });
   button.addEventListener("click", async () => {
     button.disabled = true;
-    say(statusEl, "naulon-sealing");
+    tell(paper, statusEl, (el) => say(el, "naulon-sealing"));
     try {
       const work = workOf(paper);
       const entry = entryOf({
@@ -428,16 +441,16 @@ function sealBlock(doc, paper, pins, statusEl) {
         claims: claimsOf(live),
       });
       if (!r.ok && r.reason === "in_review") {
-        say(statusEl, "naulon-in-review", { changes: r.changes ?? 0 });
+        tell(paper, statusEl, (el) => say(el, "naulon-in-review", { changes: r.changes ?? 0 }));
         return;
       }
-      if (!r.ok) return sayRefusal(statusEl, r);
+      if (!r.ok) return tell(paper, statusEl, (el) => sayRefusal(el, r));
       const rec = { hash: r.hash, url: r.draft.url, at: new Date().toISOString(), sentences: live.length };
       await writeNote(paper, lockNote, lockNoteOf(rec, { heading: str("naulon-lock-heading"), open: str("naulon-lock-open") }));
-      say(statusEl, "naulon-sealed-now");
+      tell(paper, statusEl, (el) => say(el, "naulon-sealed-now"));
     } catch (err) {
       log(`seal failed: ${err}`);
-      say(statusEl, "naulon-refused-unavailable");
+      tell(paper, statusEl, (el) => say(el, "naulon-refused-unavailable"));
     } finally {
       button.disabled = withSentence.length === 0;
     }
@@ -471,10 +484,10 @@ async function render(body, item, { editable, setSectionSummary }) {
       connectButton.disabled = true;
       try {
         await connect();
-        say(statusEl, "naulon-connecting");
+        tell(paper, statusEl, (el) => say(el, "naulon-connecting"));
       } catch (err) {
         log(`connect failed: ${err}`);
-        say(statusEl, String(err?.message) === "server_off" ? "naulon-server-off" : "naulon-refused-offline");
+        tell(paper, statusEl, (el) => say(el, String(err?.message) === "server_off" ? "naulon-server-off" : "naulon-refused-offline"));
       } finally {
         connectButton.disabled = false;
       }
@@ -493,6 +506,11 @@ async function render(body, item, { editable, setSectionSummary }) {
   }
   root.append(statusEl);
   body.replaceChildren(root);
+  const again = carried.get(paper.id);
+  if (again) {
+    carried.delete(paper.id);
+    doc.defaultView.setTimeout(() => again(statusEl), 100);
+  }
 }
 
 function registerSection() {

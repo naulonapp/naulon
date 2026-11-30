@@ -47,14 +47,17 @@ async function post(session, path, payload) {
   return { status: res.status, res, body };
 }
 
-/** What a refusal means to the person, by status. */
-function refusal({ status, res, body, reason }) {
+/**
+ * What a refusal means to the person, by status. `scopeReason` names what a 403 for a missing scope
+ * asks of them: checks are allowed in naulon, a seal needs the connection made again with draft access.
+ */
+function refusal({ status, res, body, reason }, scopeReason) {
   if (reason) return { ok: false, reason };
   switch (status) {
     case 401:
       return { ok: false, reason: "reconnect" };
     case 403:
-      return { ok: false, reason: /insufficient_scope/.test(res.headers.get("www-authenticate") ?? "") ? "allow_checks" : "reconnect" };
+      return { ok: false, reason: /insufficient_scope/.test(res.headers.get("www-authenticate") ?? "") ? scopeReason : "reconnect" };
     case 402:
       return { ok: false, reason: "no_credits" };
     case 429:
@@ -77,7 +80,7 @@ function refusal({ status, res, body, reason }) {
 export async function check(session, { work, sentence, pin }) {
   const r = await post(session, CHECK_PATH, { work, sentence, ...(pin ? { pin } : {}) });
   if (r.status === 200 && r.body && typeof r.body.grade === "object" && r.body.grade) return { ok: true, grade: r.body.grade };
-  return refusal(r);
+  return refusal(r, "allow_checks");
 }
 
 /**
@@ -88,5 +91,5 @@ export async function seal(session, doc) {
   const r = await post(session, SEAL_PATH, doc);
   if (r.status === 200 && r.body && typeof r.body.hash === "string") return { ok: true, hash: r.body.hash, draft: r.body.draft };
   if (r.status === 202 && r.body) return { ok: false, reason: "in_review", changes: r.body.changes, draft: r.body.draft };
-  return refusal(r);
+  return refusal(r, "allow_drafts");
 }

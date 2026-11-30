@@ -52,8 +52,8 @@ test("every string the code asks for exists, including each one built from a val
   for (const g of ["supports", "partly", "does_not_support", "contradicts", "cannot_assess", "unsettled"]) asked.add(`naulon-grade-${g}`);
   for (const s of ["supports", "partly", "does-not-support", "contradicts"]) asked.add(`naulon-says-${s}`);
   for (const r of /const REASONS = new Set\(\[([^\]]+)\]/.exec(code)[1].match(/[a-z_]+/g)) asked.add(`naulon-reason-${r.replace(/_/g, "-")}`);
-  for (const r of ["reconnect", "allow-checks", "no-credits", "rate-limited", "busy", "unavailable", "offline", "not-offered", "invalid", "too-large"]) asked.add(`naulon-refused-${r}`);
-  for (const r of ["allow-checks", "no-credits"]) asked.add(`naulon-refused-${r}-link`);
+  for (const r of ["reconnect", "allow-checks", "allow-drafts", "no-credits", "rate-limited", "busy", "unavailable", "offline", "not-offered", "invalid", "too-large"]) asked.add(`naulon-refused-${r}`);
+  for (const r of ["allow-checks", "allow-drafts", "no-credits"]) asked.add(`naulon-refused-${r}-link`);
   for (const r of ["too-short", "too-long", "question"]) asked.add(`naulon-sentence-${r}`);
   const missing = [...asked].filter((id) => !files["en-US"].has(id));
   assert.deepEqual(missing, []);

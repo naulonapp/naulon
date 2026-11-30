@@ -51,7 +51,8 @@ export function lockNoteOf(rec, { heading = "Sealed in naulon", open = "Open the
 
 /**
  * The seal a note records, or null. A note can arrive by sync from someone else's library, so its link
- * counts only when it is an https page on `origin`, the naulon this Zotero is connected to.
+ * counts only when it is a page on `origin`, the naulon this Zotero is connected to, over https (or
+ * plain http on this computer, where a local naulon runs).
  */
 export function lockOf(html, origin) {
   for (const m of String(html ?? "").matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi)) {
@@ -60,8 +61,11 @@ export function lockOf(html, origin) {
     try {
       const r = JSON.parse(body.slice(LOCK_MARK.length).trim());
       if (typeof r?.hash !== "string" || !/^[0-9a-f]{64}$/.test(r.hash)) return null;
-      if (typeof r.url !== "string" || !/^https:\/\//.test(r.url)) return null;
-      if (new URL(r.url).origin !== new URL(origin).origin) return null;
+      if (typeof r.url !== "string") return null;
+      const url = new URL(r.url);
+      const local = url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+      if (url.protocol !== "https:" && !local) return null;
+      if (url.origin !== new URL(origin).origin) return null;
       return { hash: r.hash, url: r.url, at: String(r.at), sentences: Number(r.sentences) || 0 };
     } catch {
       return null;
