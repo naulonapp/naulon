@@ -1,8 +1,22 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/naulon-lockup-dark.png">
+  <img src="../../docs/assets/naulon-lockup-light.png" alt="naulon" height="64">
+</picture>
+
+</div>
+
 # naulon for Zotero
 
 Pin the passage of a paper you cite, write the sentence you cite it for, and check that the paper
 says it. The check reads the paragraphs that hold your passage and grades your sentence against
 them: Supports, Partly supports, Does not support, Contradicts, or no grade with the reason.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/item-pane-dark.png">
+  <img src="docs/item-pane-light.png" width="316" alt="The naulon section of a paper in Zotero: two pinned passages, each with the sentence it is cited for, graded Supports, with the paper's own words under the grade">
+</picture>
 
 Works with Zotero 8, 9 and 10.
 

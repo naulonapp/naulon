@@ -255,10 +255,28 @@ export async function status() {
   return { connected: Boolean(issuer && (await storedRefresh(issuer))), portal: issuer || DEFAULT_PORTAL };
 }
 
+// naulon's tile, the mark naulon.app uses as its icon, so the page the browser lands on is recognisably naulon's.
+const TILE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="naulon" width="40" height="40">'
+  + '<rect width="32" height="32" rx="7" fill="#1f6b58"/><g fill="none" transform="translate(6.72 6.72) scale(0.7733)">'
+  + '<path d="M5.5 19.5V11a6.5 6.5 0 0 1 13 0v8.5" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>'
+  + '<circle cx="12" cy="13.2" r="1.85" fill="#fff"/></g></svg>';
+
+/** The page the browser shows after naulon's sign-in sends it back to Zotero. Self-contained: no request leaves it. */
 function page(title, line) {
-  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><meta name="viewport" content="width=device-width"></head>`
-    + `<body style="font: 16px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 15vh auto; padding: 0 1.25rem"><h1 style="font-size: 1.25rem">${esc(title)}</h1><p>${esc(line)}</p></body></html>`;
+  const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  let lang = "en";
+  try {
+    lang = S.locale.appLocaleAsBCP47 || "en";
+  } catch {
+    // keep English
+  }
+  const icon = `data:image/svg+xml,${encodeURIComponent(TILE)}`;
+  return `<!doctype html><html lang="${esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">`
+    + `<meta name="color-scheme" content="light dark"><title>${esc(title)}</title><link rel="icon" href="${icon}">`
+    + "<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;"
+    + "background:Canvas;color:CanvasText}main{max-width:30rem;padding:2rem 1.5rem}h1{font-size:1.25rem;margin:1rem 0 .25rem}"
+    + "p{margin:0;opacity:.78}</style></head>"
+    + `<body><main>${TILE}<h1>${esc(title)}</h1><p>${esc(line)}</p></main></body></html>`;
 }
 
 async function finishSignIn(params) {

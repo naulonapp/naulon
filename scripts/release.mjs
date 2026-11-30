@@ -107,8 +107,8 @@ export function seriesAt(cwd, ref) {
   const zotero = {
     name: "Zotero plugin",
     paths: ["plugins/zotero"],
-    // The .xpi is built without the tests and the README (scripts/zotero-xpi.mjs), so neither moves a release.
-    excludes: [":(exclude)plugins/zotero/test", ":(exclude)plugins/zotero/README.md"],
+    // The .xpi is built without the tests, the README and its pictures (scripts/zotero-xpi.mjs), so none moves a release.
+    excludes: [":(exclude)plugins/zotero/test", ":(exclude)plugins/zotero/README.md", ":(exclude)plugins/zotero/docs"],
     versionFile: "plugins/zotero/manifest.json",
     readVersion: npmVersion,
   };
