@@ -104,14 +104,6 @@ export function seriesAt(cwd, ref) {
     versionFile: "plugins/naulon/naulon.php",
     readVersion: pluginVersion,
   };
-  const zotero = {
-    name: "Zotero plugin",
-    paths: ["plugins/zotero"],
-    // The .xpi is built without the tests, the README and its pictures (scripts/zotero-xpi.mjs), so none moves a release.
-    excludes: [":(exclude)plugins/zotero/test", ":(exclude)plugins/zotero/README.md", ":(exclude)plugins/zotero/docs"],
-    versionFile: "plugins/zotero/manifest.json",
-    readVersion: npmVersion,
-  };
   const python = {
     name: "naulon (PyPI)",
     paths: ["packages/python"],
@@ -120,7 +112,7 @@ export function seriesAt(cwd, ref) {
     readVersion: pyprojectVersion,
   };
   return [
-    { id: "npm", prefix: "v", units: [...npm, plugin, zotero] },
+    { id: "npm", prefix: "v", units: [...npm, plugin] },
     { id: "python", prefix: "python-v", units: [python] },
   ];
 }
