@@ -49,8 +49,11 @@ export function lockNoteOf(rec, { heading = "Sealed in naulon", open = "Open the
   ].join("\n");
 }
 
-/** The seal a note records, or null. Its address must be an https page, so a note cannot carry a script link. */
-export function lockOf(html) {
+/**
+ * The seal a note records, or null. A note can arrive by sync from someone else's library, so its link
+ * counts only when it is an https page on `origin`, the naulon this Zotero is connected to.
+ */
+export function lockOf(html, origin) {
   for (const m of String(html ?? "").matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi)) {
     const body = unesc(m[1]).trim();
     if (!body.startsWith(LOCK_MARK)) continue;
@@ -58,6 +61,7 @@ export function lockOf(html) {
       const r = JSON.parse(body.slice(LOCK_MARK.length).trim());
       if (typeof r?.hash !== "string" || !/^[0-9a-f]{64}$/.test(r.hash)) return null;
       if (typeof r.url !== "string" || !/^https:\/\//.test(r.url)) return null;
+      if (new URL(r.url).origin !== new URL(origin).origin) return null;
       return { hash: r.hash, url: r.url, at: String(r.at), sentences: Number(r.sentences) || 0 };
     } catch {
       return null;

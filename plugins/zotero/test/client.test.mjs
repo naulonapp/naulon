@@ -110,7 +110,12 @@ test("the item's last seal is kept as a note that reads back, and only from its 
   const rec = { hash: "ab".repeat(32), url: "https://naulon.app/o/me/research/manuscripts/d1", at: "2026-11-30T08:00:00.000Z", sentences: 2 };
   const html = lockNoteOf(rec, { heading: "Sealed in naulon", open: "Open the lockfile" });
   assert.match(html, /href="https:\/\/naulon\.app\/o\/me\/research\/manuscripts\/d1"/);
-  assert.deepEqual(lockOf(html), rec);
-  assert.equal(lockOf("<p>x</p>"), null);
-  assert.equal(lockOf(lockNoteOf({ ...rec, url: "javascript:alert(1)" }, {})), null, "only a naulon https address is a lockfile's");
+  const naulon = "https://naulon.app";
+  assert.deepEqual(lockOf(html, naulon), rec);
+  assert.equal(lockOf("<p>x</p>", naulon), null);
+  assert.equal(lockOf(lockNoteOf({ ...rec, url: "javascript:alert(1)" }, {}), naulon), null, "only an https address is a lockfile's");
+  // A note can arrive by sync from a shared library, so its link is shown only when it is on the naulon this Zotero uses.
+  assert.equal(lockOf(lockNoteOf({ ...rec, url: "https://evil.example/o/me/research/manuscripts/d1" }, {}), naulon), null);
+  assert.equal(lockOf(lockNoteOf({ ...rec, url: "https://naulon.app.evil.example/x" }, {}), naulon), null);
+  assert.equal(lockOf(html, "https://staging.example"), null);
 });

@@ -106,7 +106,7 @@ function pinsOf(paper) {
 
 function lockNoteItemOf(paper) {
   for (const note of Z.Items.get(paper.getNotes())) {
-    if (!note.deleted && lockOf(note.getNote())) return note;
+    if (!note.deleted && lockOf(note.getNote(), portal())) return note;
   }
   return null;
 }
@@ -406,7 +406,7 @@ function pinRow(doc, paper, { note, pin }, statusEl, canWrite) {
 function sealBlock(doc, paper, pins, statusEl) {
   const withSentence = pins.filter((p) => p.pin.sentence);
   const lockNote = lockNoteItemOf(paper);
-  const last = lockNote ? lockOf(lockNote.getNote()) : null;
+  const last = lockNote ? lockOf(lockNote.getNote(), portal()) : null;
   const button = el(doc, "button", { class: "naulon-seal", disabled: withSentence.length === 0, l10n: ["naulon-seal"] });
   button.addEventListener("click", async () => {
     button.disabled = true;
