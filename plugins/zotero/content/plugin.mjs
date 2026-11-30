@@ -365,7 +365,7 @@ function verdictOf(doc, grade) {
 
 function pinRow(doc, paper, { note, pin }, statusEl, canWrite) {
   const sentenceId = `naulon-sentence-${note.key}`;
-  const textarea = el(doc, "textarea", { id: sentenceId, rows: 2, maxlength: 520, readonly: !canWrite, l10n: ["naulon-sentence-placeholder"] });
+  const textarea = el(doc, "textarea", { id: sentenceId, rows: 3, maxlength: 520, readonly: !canWrite, l10n: ["naulon-sentence-placeholder"] });
   textarea.value = pin.sentence ?? "";
   const checkButton = el(doc, "button", { class: "naulon-check", disabled: !canWrite, l10n: [pin.grade ? "naulon-check-again" : "naulon-check"] });
   const saveSentence = async () => {

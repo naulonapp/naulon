@@ -126,7 +126,6 @@ naulon-callback-expired = Diese Anmeldung ist abgelaufen. Kehren Sie zu Zotero z
 
 ## Einstellungen
 
-naulon-prefs-title = naulon
 naulon-prefs-connected = Verbunden mit { $origin }.
 naulon-prefs-not-connected = Nicht verbunden.
 naulon-prefs-disconnect = Trennen

@@ -1,7 +1,14 @@
 /* global ChromeUtils, document, Zotero */
 // The settings pane: whether Zotero is connected to naulon, and the buttons to connect, disconnect,
 // and open naulon's list of connected apps (where checks are allowed and where an app is revoked).
-(() => {
+//
+// Zotero runs this script before it inserts the pane's markup, then sends each top-level element of
+// the pane a `load` event that does not bubble; a capturing listener on the document sees it.
+document.addEventListener("load", (event) => {
+  if (event.target?.id === "naulon-prefs") init();
+}, true);
+
+function init() {
   const Naulon = ChromeUtils.importESModule("chrome://naulon/content/plugin.mjs");
   const $ = (id) => document.getElementById(id);
   const statusEl = $("naulon-prefs-status");
@@ -29,4 +36,4 @@
     Zotero.launchURL(`${(await Naulon.status()).portal}/connected-apps`);
   });
   paint();
-})();
+}

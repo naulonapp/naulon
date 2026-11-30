@@ -122,7 +122,6 @@ naulon-callback-expired = このサインインは期限切れです。Zotero �
 
 ## 設定
 
-naulon-prefs-title = naulon
 naulon-prefs-connected = { $origin } に接続済み。
 naulon-prefs-not-connected = 未接続。
 naulon-prefs-disconnect = 接続を解除

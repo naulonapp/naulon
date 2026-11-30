@@ -126,7 +126,6 @@ naulon-callback-expired = Este inicio de sesión ha caducado. Vuelve a Zotero y 
 
 ## Ajustes
 
-naulon-prefs-title = naulon
 naulon-prefs-connected = Conectado a { $origin }.
 naulon-prefs-not-connected = Sin conexión.
 naulon-prefs-disconnect = Desconectar

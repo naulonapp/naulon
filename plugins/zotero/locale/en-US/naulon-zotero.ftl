@@ -126,7 +126,6 @@ naulon-callback-expired = This sign-in has expired. Go back to Zotero and connec
 
 ## Settings
 
-naulon-prefs-title = naulon
 naulon-prefs-connected = Connected to { $origin }.
 naulon-prefs-not-connected = Not connected.
 naulon-prefs-disconnect = Disconnect
