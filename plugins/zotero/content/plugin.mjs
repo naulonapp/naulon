@@ -528,9 +528,14 @@ export function onMainWindowUnload(window) {
   doc.querySelector(`[href="${FTL}"]`)?.remove();
 }
 
-/** Re-renders when a note under a shown item changes, in this window or by sync. */
+/**
+ * Re-renders when a note under a shown item changes, in this window or by sync, and when a tab is
+ * shown: a pin made in the reader asks the library tab's section to redraw while that tab is hidden,
+ * Zotero skips a hidden section, and it would otherwise come back showing the pins it had before.
+ */
 const observer = {
   notify(event, type, ids) {
+    if (type === "tab" && event === "select") return changed();
     if (type !== "item") return;
     const touched = Z.Items.get(ids.filter((id) => typeof id === "number")).some((i) => i?.isNote?.() && i.parentItemID);
     if (touched || event === "delete" || event === "trash") changed();
@@ -555,7 +560,7 @@ export async function startup({ id, rootURI, Zotero, Services, Components }) {
     label: "naulon",
     image: `${rootURI}content/icons/naulon-20.svg`,
   });
-  observerID = Z.Notifier.registerObserver(observer, ["item"], "naulon");
+  observerID = Z.Notifier.registerObserver(observer, ["item", "tab"], "naulon");
 }
 
 export function shutdown() {
