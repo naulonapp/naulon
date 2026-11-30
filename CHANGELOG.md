@@ -8,6 +8,9 @@ not change. The WordPress plugin keeps its own changelog in
 `plugins/naulon/readme.txt`: that is the one WordPress shows a publisher, and it is
 written for them rather than for integrators.
 
+The Zotero plugin (`plugins/zotero`) ships as `naulon-zotero.xpi` on each GitHub Release, and its
+changes are listed here under its own name.
+
 `@naulon/tollgate`, `@naulon/dashboard` and `@naulon/attribution` are not on npm: the
 gate ships as a Docker image, and the other two are workspace-internal.
 
@@ -16,7 +19,14 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## Unreleased
 
-`@naulon/wayfarer-mcp`, `@naulon/wayfarer`, `@naulon/shared` and `@naulon/sdk`.
+`@naulon/wayfarer-mcp`, `@naulon/wayfarer`, `@naulon/shared`, `@naulon/sdk` and the Zotero plugin 0.1.0.
+
+### Added (Zotero plugin)
+- **Pin for naulon** in the PDF reader keeps the selected passage as a note under the paper, with its
+  page and SHA-256. The item's naulon section checks the sentence you cite it for, shows the grade
+  with the paper's own words, and seals the item's pinned sentences as a lockfile. Sign-in is OAuth
+  with PKCE through Zotero's local server; a check spends one research credit once the person
+  allows checks for the app in naulon.
 
 ### Changed
 - `@naulon/wayfarer` depends on `@circle-fin/x402-batching` 4.0. Its Gateway buyer signs the
