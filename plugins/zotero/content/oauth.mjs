@@ -45,8 +45,17 @@ export async function discover(fetch, resource) {
   const base = as.replace(/\/+$/, "");
   const meta = await json(await fetch(`${base}/.well-known/oauth-authorization-server`), "authorization server metadata");
   if (meta.issuer !== base) throw new Error(`authorization server metadata names issuer ${meta.issuer}, expected ${base}`);
+  // https everywhere but this computer: a naulon run locally for development serves plain http.
+  const secure = (u) => {
+    try {
+      const url = new URL(u);
+      return url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
+    } catch {
+      return false;
+    }
+  };
   for (const k of ["authorization_endpoint", "token_endpoint", "registration_endpoint"]) {
-    if (typeof meta[k] !== "string" || !meta[k].startsWith("https://")) throw new Error(`authorization server metadata has no https ${k}`);
+    if (typeof meta[k] !== "string" || !secure(meta[k])) throw new Error(`authorization server metadata has no https ${k}`);
   }
   return {
     resource,

@@ -114,3 +114,17 @@ test("base64url matches Node's at every length", () => {
     assert.equal(base64url(b), Buffer.from(b).toString("base64url"), `length ${n}`);
   }
 });
+
+test("endpoints must be https, except on this computer, where a local naulon runs on http", async () => {
+  const local = { issuer: "http://localhost:11000", authorization_endpoint: "http://localhost:11000/oauth/authorize", token_endpoint: "http://localhost:11000/oauth/token", registration_endpoint: "http://localhost:11000/oauth/register" };
+  const { fetch } = fakeFetch({
+    "GET http://localhost:11100/.well-known/oauth-protected-resource/_naulon/mcp/account": [200, { authorization_servers: ["http://localhost:11000"] }],
+    "GET http://localhost:11000/.well-known/oauth-authorization-server": [200, local],
+  });
+  assert.equal((await discover(fetch, "http://localhost:11100/_naulon/mcp/account")).token_endpoint, "http://localhost:11000/oauth/token");
+  const remote = fakeFetch({
+    "GET https://gate.naulon.app/.well-known/oauth-protected-resource/_naulon/mcp/account": [200, { authorization_servers: ["https://naulon.app"] }],
+    "GET https://naulon.app/.well-known/oauth-authorization-server": [200, { ...META, token_endpoint: "http://naulon.app/oauth/token" }],
+  });
+  await assert.rejects(discover(remote.fetch, RESOURCE), /https token_endpoint/);
+});
