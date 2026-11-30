@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { check, gitEnv, seriesForTag, status } from "./release.mjs";
 
 // Each test builds a small repository with the same layout as this one: one published npm
-// package, the WordPress plugin, the Zotero plugin and the Python package, tagged in both series.
+// package, the plugin and the Python package, tagged in both series.
 //
 // Every git call here runs with gitEnv(). This suite runs inside the pre-push hook, where git
 // exports GIT_DIR for the repository being pushed; without the scrub, `git init`, `commit` and
@@ -33,8 +33,6 @@ function repo() {
   write("packages/shared/src/index.ts", "export const a = 1;\n");
   write("plugins/naulon/naulon.php", "<?php\n/**\n * Version:           0.1.0\n */\n");
   write("plugins/naulon/.distignore", "# dev only\n/tests\n/bin\n");
-  write("plugins/zotero/manifest.json", JSON.stringify({ name: "naulon", version: "0.1.0" }));
-  write("plugins/zotero/content/plugin.mjs", "export const a = 1;\n");
   write("packages/python/pyproject.toml", '[project]\nname = "naulon"\nversion = "0.1.0"\n');
   write("packages/python/src/naulon/__init__.py", '__version__ = "0.1.0"\n');
   write("CHANGELOG.md", "# Changelog\n\n## v0.1.0\n\n## python-v0.1.0\n");
@@ -45,7 +43,6 @@ function repo() {
   const setVersion = {
     shared: (v) => write("packages/shared/package.json", JSON.stringify({ name: "@naulon/shared", version: v })),
     plugin: (v) => write("plugins/naulon/naulon.php", `<?php\n/**\n * Version:           ${v}\n */\n`),
-    zotero: (v) => write("plugins/zotero/manifest.json", JSON.stringify({ name: "naulon", version: v })),
     python: (v, init = v) => {
       write("packages/python/pyproject.toml", `[project]\nname = "naulon"\nversion = "${v}"\n`);
       write("packages/python/src/naulon/__init__.py", `__version__ = "${init}"\n`);
@@ -105,26 +102,6 @@ test("a shipped plugin change without a version bump is refused", () => {
   const problems = check(r.dir, "v0.1.1").problems;
   assert.equal(problems.length, 1);
   assert.match(problems[0], /WordPress plugin changed since v0\.1\.0/);
-});
-
-test("a shipped Zotero plugin change needs its manifest version bumped, and its tests and README do not", () => {
-  const r = repo();
-  r.write("plugins/zotero/test/pin.test.mjs", "// test\n");
-  r.write("plugins/zotero/README.md", "# readme\n");
-  r.changelog("v0.1.0", "v0.1.1");
-  r.commit("tests and readme only");
-  r.tag("v0.1.1");
-  assert.deepEqual(check(r.dir, "v0.1.1").problems, []);
-  r.write("plugins/zotero/content/plugin.mjs", "export const a = 2;\n");
-  r.changelog("v0.1.0", "v0.1.1", "v0.1.2");
-  r.commit("plugin change");
-  r.tag("v0.1.2");
-  assert.match(check(r.dir, "v0.1.2").problems.join("\n"), /Zotero plugin changed since v0\.1\.1 but its version is still 0\.1\.0/);
-  r.setVersion.zotero("0.1.1");
-  r.changelog("v0.1.0", "v0.1.1", "v0.1.2", "v0.1.3");
-  r.commit("bump");
-  r.tag("v0.1.3");
-  assert.deepEqual(check(r.dir, "v0.1.3").problems, []);
 });
 
 test("a unit whose version cannot be read is refused, never read as moved", () => {

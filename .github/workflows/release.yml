@@ -181,12 +181,6 @@ jobs:
           (cd _wp && zip -qr ../_release/naulon.zip naulon)
           unzip -l _release/naulon.zip | tail -3
 
-      # The Zotero plugin and the manifest Zotero reads to update it. The manifest names
-      # `releases/latest/download/zotero-updates.json`, so both asset names are load-bearing.
-      - name: Pack the Zotero plugin
-        if: startsWith(github.ref, 'refs/tags/')
-        run: node scripts/zotero-xpi.mjs --tag "${GITHUB_REF_NAME}" --out _release
-
       - name: GitHub Release (attach tarballs + the plugin zip)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
@@ -194,8 +188,6 @@ jobs:
           files: |
             _release/*.tgz
             _release/naulon.zip
-            _release/naulon-zotero.xpi
-            _release/zotero-updates.json
           generate_release_notes: true
 
       - name: Hand the plugin zip to the wordpress-org job

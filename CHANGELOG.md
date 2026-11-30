@@ -8,14 +8,25 @@ not change. The WordPress plugin keeps its own changelog in
 `plugins/naulon/readme.txt`: that is the one WordPress shows a publisher, and it is
 written for them rather than for integrators.
 
-The Zotero plugin (`plugins/zotero`) ships as `naulon-zotero.xpi` on each GitHub Release, and its
-changes are listed here under its own name.
+The Zotero plugin shipped from here once, in v0.19.0. It now lives in
+[naulonapp/naulon-zotero](https://github.com/naulonapp/naulon-zotero), with its own releases and
+changelog.
 
 `@naulon/tollgate`, `@naulon/dashboard` and `@naulon/attribution` are not on npm: the
 gate ships as a Docker image, and the other two are workspace-internal.
 
 Releases before v0.5.0 predate this file. Their contents are the git history between
 tags and the auto-generated notes on each GitHub Release.
+
+## Unreleased
+
+No package changed.
+
+### Removed
+- The Zotero plugin moved to its own repository,
+  [naulonapp/naulon-zotero](https://github.com/naulonapp/naulon-zotero), which releases it on its own
+  version tags. A copy installed from v0.19.0 updates to it on its own: that release's
+  `zotero-updates.json` now points at the plugin's 0.1.1 there.
 
 ## v0.19.0
 

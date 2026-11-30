@@ -31,7 +31,6 @@ packages/attribution   batched settlement to authors
 packages/dashboard     live earnings view
 examples/meridian   reference publisher adapter, copy this to add your own
 plugins/naulon         the WordPress plugin (PHP, not part of the Node workspace)
-plugins/zotero         the Zotero plugin (plain ES modules, tested by `make test`)
 ```
 
 ## Common changes
@@ -41,14 +40,6 @@ plugins/zotero         the Zotero plugin (plain ES modules, tested by `make test
 - **Add a payment rail** → implement `Settlement` (attribution) or `Buyer`
   (wayfarer); keep the `mock` path working.
 - **Persist events elsewhere** → implement `EventSink` (`@naulon/shared`).
-
-## The Zotero plugin
-
-`plugins/zotero` runs inside Zotero 8 to 10. Its rules live in `content/*.mjs` modules that import
-nothing from Zotero and are tested by `make test`; `content/plugin.mjs` is the only file that touches
-Zotero's API, so a change there is proven by loading the plugin into Zotero (its README says how).
-Each `v<semver>` release attaches `naulon-zotero.xpi` and `zotero-updates.json`, built by
-`scripts/zotero-xpi.mjs`; bump `version` in `plugins/zotero/manifest.json` when the plugin changes.
 
 ## The WordPress plugin
 
