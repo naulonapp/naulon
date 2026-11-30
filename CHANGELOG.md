@@ -17,9 +17,11 @@ gate ships as a Docker image, and the other two are workspace-internal.
 Releases before v0.5.0 predate this file. Their contents are the git history between
 tags and the auto-generated notes on each GitHub Release.
 
-## Unreleased
+## v0.19.0
 
-`@naulon/wayfarer-mcp`, `@naulon/wayfarer`, `@naulon/shared`, `@naulon/sdk` and the Zotero plugin 0.1.0.
+Ships `@naulon/sdk` **0.8.0**, `@naulon/shared` **0.9.0**, `@naulon/wayfarer` **0.9.0**, `@naulon/wayfarer-mcp`
+**0.9.0**, `@naulon/enforce` **0.12.1** (its dependency ranges only), and the first Zotero plugin, **0.1.0**, as
+`naulon-zotero.xpi` on this release. The WordPress plugin did not change.
 
 ### Added (Zotero plugin)
 - **Pin for naulon** in the PDF reader keeps the selected passage as a note under the paper, with its
