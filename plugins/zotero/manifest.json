@@ -1,0 +1,19 @@
+{
+  "manifest_version": 2,
+  "name": "naulon",
+  "version": "0.1.0",
+  "description": "Pin the passage you cite and check that the paper says what your sentence claims.",
+  "homepage_url": "https://github.com/naulonapp/naulon/tree/main/plugins/zotero",
+  "icons": {
+    "48": "content/icons/naulon-tile.svg",
+    "96": "content/icons/naulon-tile.svg"
+  },
+  "applications": {
+    "zotero": {
+      "id": "zotero@naulon.app",
+      "update_url": "https://github.com/naulonapp/naulon/releases/latest/download/zotero-updates.json",
+      "strict_min_version": "8.0",
+      "strict_max_version": "10.0.*"
+    }
+  }
+}
