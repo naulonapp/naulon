@@ -306,3 +306,12 @@ test("normalizing keeps reserved escapes and the query as written", () => {
   assert.equal(normalizeMatchTarget("/a%2Fb//c?x=%61"), "/a%2Fb/c?x=%61");
   assert.equal(normalizeMatchTarget("/%7Euser/%41"), "/~user/A");
 });
+
+test("beside a free rule, a rule naming no price charges the site price there", () => {
+  const rules = normalizePriceRules([{ pattern: "/", free: true }, { pattern: "/essays/" }]);
+  const hit = resolvePriceRule(rules, "/essays/x");
+  assert.equal(hit?.pattern, "/essays/");
+  assert.equal(hit?.free, undefined);
+  assert.equal(hit?.priceUsdc, undefined);
+  assert.equal(resolvePriceRule(rules, "/about")?.free, true);
+});

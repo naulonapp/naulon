@@ -42,9 +42,10 @@
  * store an intent the money path can never honour.
  *
  * `free: true` says it instead. A free rule resolves like any other (the most specific match wins),
- * and when it wins `quote` returns no quote, which is the free read every runtime already serves for
- * a page the credits source does not know. So a free section can hold a priced one and a priced
- * section a free one, which `excludePrefixes` cannot: an excluded path is never sent to the gate, so
+ * and a rule naming no money field beside a free one charges the site price, which is how a priced
+ * section inside a free one is written. When a free rule wins, `quote` returns no quote, which is the
+ * free read every runtime already serves for a page the credits source does not know. So a free
+ * section can hold a priced one and a priced section a free one, which `excludePrefixes` cannot: an excluded path is never sent to the gate, so
  * nothing inside it can be priced again.
  */
 import { matchesPublisherPattern, specificity } from "@naulon/sdk/rsl";
@@ -229,13 +230,16 @@ export function normalizePriceRules(input: readonly unknown[]): PriceRule[] {
       rule.citationMultiplier = citationMultiplier;
     }
 
-    // A rule that overrides neither field is a row a publisher will read as doing something.
-    if (rule.priceUsdc === undefined && rule.citationMultiplier === undefined) {
-      throw new Error(`price rule "${p}" sets neither a price, a citation multiplier nor free — it would change nothing`);
-    }
-
     seen.add(key);
     out.push(rule);
+  }
+
+  // A rule that overrides neither field charges the site price. That says something only where a
+  // free rule could otherwise reach the path ("free /news, but /news/analysis is charged"); in a list
+  // with no free rule it is a row a publisher will read as doing something when it does nothing.
+  if (!out.some((r) => r.free)) {
+    const idle = out.find((r) => r.priceUsdc === undefined && r.citationMultiplier === undefined);
+    if (idle) throw new Error(`price rule "${idle.pattern}" sets neither a price, a citation multiplier nor free — it would change nothing`);
   }
 
   // Agent rules first, then most specific first. `sort` is stable in every runtime we target
