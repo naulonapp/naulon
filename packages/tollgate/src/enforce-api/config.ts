@@ -55,10 +55,18 @@ function enforcementOf(p: PublisherConfig, fleetAgent: string | undefined) {
     ...(p.tollMode !== undefined ? { tollMode: p.tollMode } : {}),
     ...(p.termsPolicy !== undefined ? { termsPolicy: p.termsPolicy } : {}),
     ...(p.licenceServer !== undefined ? { licenceServer: p.licenceServer } : {}),
+    // The public rules only, the ones the manifest and RSL already print: with them `decide` can say
+    // a read was free because of the publisher's rule rather than because the page has no price. An
+    // agent rule stays with the hosted quote, which applies it for the verified agent alone.
+    ...(publicRules(p).length > 0 ? { priceRules: publicRules(p) } : {}),
     // The publisher id is required beside the agent: any operator can name any site as its origin,
     // so the agent alone would let another publisher's pull read this site free.
     ...(fleetAgent !== undefined ? { fleetAgent, fleetPublisher: p.id } : {}),
   };
+}
+
+function publicRules(p: PublisherConfig) {
+  return (p.priceRules ?? []).filter((r) => r.agent === undefined);
 }
 
 /** The bare hostname the gate signs its origin pulls as, or undefined when it signs none. */

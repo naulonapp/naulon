@@ -12,7 +12,7 @@
  */
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import { build402, quote as resolveQuote } from "@naulon/enforce";
-import type { TollKind } from "@naulon/shared";
+import { resolvePriceRule, type TollKind } from "@naulon/shared";
 import { authorize, targetOf } from "./authorize.ts";
 import type { EnforceApiDeps } from "./index.ts";
 import { ErrorSchema, SECURITY } from "./schemas.ts";
@@ -91,7 +91,12 @@ export function mountQuote(app: OpenAPIHono, deps: EnforceApiDeps): void {
     const claimed = c.req.query("verifiedAgent")?.trim().toLowerCase();
     const verifiedAgent = claimed && AGENT_HOST.test(claimed) ? claimed : undefined;
     const quote = await price(publisher, slug as string, kind, path, verifiedAgent);
-    if (!quote) return c.body(null, 204);
+    if (!quote) {
+      // A runtime records why a read was free. Nothing priced and a free rule covering the path are
+      // both "no quote"; the header tells them apart, the same check `decide` makes.
+      const byRule = resolvePriceRule(publisher.priceRules, path, verifiedAgent)?.free === true;
+      return byRule ? c.body(null, 204, { "naulon-free-reason": "rule" }) : c.body(null, 204);
+    }
     // Nobody to pay: priced only so an observing runtime can report the read. A runtime that has not
     // said it can observe keeps the free-read 204.
     if (quote.payees.length === 0 && c.req.query("observe") !== "1") return c.body(null, 204);

@@ -96,9 +96,21 @@ test("no secret field from the resolved publisher reaches the runtime", async ()
 test("a publisher that set no policy sends no key rather than an explicit null", async () => {
   const bare = publisherOf("pub_a", { seoAllowlist: undefined, crawlerPolicy: undefined, gateScope: undefined, termsPolicy: undefined });
   const body = (await (await appWith({ resolveHost: () => bare }).request(url(), { headers: keyHeaders })).json()) as Record<string, any>;
-  for (const k of ["seoAllowlist", "crawlerPolicy", "gateScope", "termsPolicy"]) {
+  for (const k of ["seoAllowlist", "crawlerPolicy", "gateScope", "termsPolicy", "priceRules"]) {
     assert.ok(!(k in body.enforcement), `${k} must be absent`);
   }
+});
+
+test("a runtime gets the public price rules and never an agent's", async () => {
+  const p = publisherOf("pub_a", {
+    priceRules: [
+      { pattern: "/*", free: true, agent: "bot.example" },
+      { pattern: "/news", free: true },
+      { pattern: "/news/analysis", priceUsdc: 0.02 },
+    ],
+  });
+  const body = (await (await appWith({ resolveHost: () => p }).request(url(), { headers: keyHeaders })).json()) as Record<string, any>;
+  assert.deepEqual(body.enforcement.priceRules, [{ pattern: "/news", free: true }, { pattern: "/news/analysis", priceUsdc: 0.02 }]);
 });
 
 test("the response is never stored by an intermediary", async () => {

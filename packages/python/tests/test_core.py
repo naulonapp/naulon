@@ -194,3 +194,11 @@ def test_the_402_names_its_price_and_a_paid_read_its_charge() -> None:
     assert headers_of(n.finish(f, n.handle(f), 200, True))["crawler-charged"] == "USD 0.005"
     n = naulon(gate({"/_naulon/verify": json_response(200, {"verdict": "paid", "chargedMicro": "4.2"})}))
     assert "crawler-charged" not in headers_of(n.finish(f, n.handle(f), 200, True))
+
+
+def test_a_free_rule_is_reported_as_the_reason_not_as_an_unpriced_page() -> None:
+    for header, why in (({"naulon-free-reason": "rule"}, "rule"), ({}, "unpriced")):
+        n = naulon(gate({"/_naulon/quote": Response(204, header)}))
+        f = facts()
+        n.finish(f, n.handle(f), 200, True)
+        assert reports(n)[-1]["freeReason"] == why, why
