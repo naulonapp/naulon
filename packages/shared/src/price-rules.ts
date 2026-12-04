@@ -35,13 +35,17 @@
  * refused. Rules are stored specificity-sorted, so the stored order IS the resolution order
  * and the editor can render it without inventing a second explanation of precedence.
  *
- * ## `free` is not expressible here
+ * ## Free is a rule of its own, never a zero price
  *
  * `priceUsdc: 0` is refused. A hosted control plane built on this core fails closed on a quote
  * whose `price <= 0`, and nothing below `USDC_FLOOR` can settle at all, so a zero rule would
- * store an intent the money path can never honour — the publisher would save successfully and
- * get a refused settle with no error to read. Free stays what it already is: `excludePrefixes`,
- * `credits_free_slugs`, or a 404 from the credits source.
+ * store an intent the money path can never honour.
+ *
+ * `free: true` says it instead. A free rule resolves like any other (the most specific match wins),
+ * and when it wins `quote` returns no quote, which is the free read every runtime already serves for
+ * a page the credits source does not know. So a free section can hold a priced one and a priced
+ * section a free one, which `excludePrefixes` cannot: an excluded path is never sent to the gate, so
+ * nothing inside it can be priced again.
  */
 import { matchesPublisherPattern, specificity } from "@naulon/sdk/rsl";
 import { USDC_FLOOR } from "./types.ts";
@@ -71,6 +75,11 @@ export interface PriceRule {
    * the more specific statement.
    */
   agent?: string;
+  /**
+   * The paths this rule matches read free: no quote, no 402, the read a person gets. Carries no
+   * money field, because a free rule that also named a price would be two answers to one question.
+   */
+  free?: true;
 }
 
 /** More than this is not a pricing policy, it is an import that went wrong. */
@@ -159,7 +168,7 @@ export function normalizePriceRules(input: readonly unknown[]): PriceRule[] {
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
       throw new Error("priceRules contains an entry that is not an object");
     }
-    const { pattern, priceUsdc, citationMultiplier, agent } = raw as Record<string, unknown>;
+    const { pattern, priceUsdc, citationMultiplier, agent, free } = raw as Record<string, unknown>;
 
     const p = normalizePathPattern(pattern, "price rule");
     let a: string | undefined;
@@ -182,6 +191,18 @@ export function normalizePriceRules(input: readonly unknown[]): PriceRule[] {
     const rule: PriceRule = { pattern: p };
     if (a !== undefined) rule.agent = a;
 
+    if (free !== undefined && free !== null && free !== false) {
+      if (free !== true) throw new Error(`price rule "${p}" has a free flag that is not true or false`);
+      const named = (v: unknown) => v !== undefined && v !== null;
+      if (named(priceUsdc) || named(citationMultiplier)) {
+        throw new Error(`price rule "${p}" is free and also names a price — a free rule carries no price`);
+      }
+      rule.free = true;
+      seen.add(key);
+      out.push(rule);
+      continue;
+    }
+
     if (priceUsdc !== undefined && priceUsdc !== null) {
       if (typeof priceUsdc !== "number" || !Number.isFinite(priceUsdc)) {
         throw new Error(`price rule "${p}" has a price that is not a number`);
@@ -190,7 +211,7 @@ export function normalizePriceRules(input: readonly unknown[]): PriceRule[] {
       // path refuses, which is worse than refusing it here where there is somewhere to say why.
       if (priceUsdc < USDC_FLOOR) {
         throw new Error(
-          `price rule "${p}" is priced below ${USDC_FLOOR} USDC, which cannot settle — to make a section free use its exclude list, not a rule`,
+          `price rule "${p}" is priced below ${USDC_FLOOR} USDC, which cannot settle — to make a section free, mark the rule free`,
         );
       }
       rule.priceUsdc = priceUsdc;
@@ -210,7 +231,7 @@ export function normalizePriceRules(input: readonly unknown[]): PriceRule[] {
 
     // A rule that overrides neither field is a row a publisher will read as doing something.
     if (rule.priceUsdc === undefined && rule.citationMultiplier === undefined) {
-      throw new Error(`price rule "${p}" sets neither a price nor a citation multiplier — it would change nothing`);
+      throw new Error(`price rule "${p}" sets neither a price, a citation multiplier nor free — it would change nothing`);
     }
 
     seen.add(key);

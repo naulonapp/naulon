@@ -190,6 +190,9 @@ export interface X402Manifest {
         read: PriceLeg;
         citation: PriceLeg & { multiplier: number };
       }[];
+      /** RFC 9309 patterns the publisher made free inside the toll: a path one of them governs (the
+       *  most specific rule wins) reads free and answers no 402. Absent when there are none. */
+      freePatterns?: string[];
     };
     /** How the single on-chain recipient is chosen (wallets are never listed here). */
     payTo: string;
@@ -284,7 +287,9 @@ export function buildX402Manifest(
   };
   // Agent-bound rules are not section prices: they apply only to the one verified agent they name,
   // so publishing them here would tell every other agent it could pay that figure.
-  const ruleLegs = (free ? [] : (publisher.priceRules ?? []).filter((r) => r.agent === undefined)).map((rule) => {
+  // A free rule is not a price either: it is listed under `freePatterns`, never as a leg at the site price.
+  const freePatterns = free ? [] : (publisher.priceRules ?? []).filter((r) => r.agent === undefined && r.free).map((r) => r.pattern);
+  const ruleLegs = (free ? [] : (publisher.priceRules ?? []).filter((r) => r.agent === undefined && !r.free)).map((rule) => {
     const read = tollPriceUnder(publisher, "read", rule) as number;
     const citation = tollPriceUnder(publisher, "citation", rule) as number;
     return {
@@ -329,6 +334,7 @@ export function buildX402Manifest(
         read: leg(readUsdc, "read"),
         citation: { ...leg(citationUsdc, "citation"), multiplier: publisher.citationMultiplier },
         ...(ruleLegs.length > 0 ? { rules: ruleLegs } : {}),
+        ...(freePatterns.length > 0 ? { freePatterns } : {}),
       },
       payTo:
         "Resolved per article to the primary author from the publisher's credits graph; the recursive co-author split is recorded on each settled event. Custody-free: settlement is buyer → author.",

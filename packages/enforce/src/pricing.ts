@@ -173,6 +173,10 @@ export async function quote(
   path?: string,
   verifiedAgent?: string,
 ): Promise<Quote | undefined> {
+  // A free rule is a free read before anything else is asked: no credits lookup, no quote.
+  const rule = resolvePriceRule(publisher.priceRules, path, verifiedAgent);
+  if (rule?.free) return undefined;
+
   const credits = await publisher.credits.resolve(slug);
   if (!credits) return undefined;
 
@@ -184,7 +188,6 @@ export async function quote(
   // it never builds a 402 from this quote (`decide` returns no legs for an empty payee list).
   if (payees.length === 0 && chargesReads(publisher)) return undefined;
 
-  const rule = resolvePriceRule(publisher.priceRules, path, verifiedAgent);
   const price = tollPriceUnder(publisher, kind, rule);
 
   return {

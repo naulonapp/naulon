@@ -253,3 +253,37 @@ test("an agent rule prices only the verified agent it names; everyone else sees 
   assert.equal(resolvePriceRule(rules, "/papers/x")?.priceUsdc, 0.05, "an unverified caller never reaches an agent rule");
   assert.equal(resolvePriceRule(rules, "/about")?.priceUsdc, undefined);
 });
+
+/* ── free rules ────────────────────────────────────────────────────────────── */
+
+test("a free rule is stored as free and carries no money field", () => {
+  const [rule] = normalizePriceRules([{ pattern: "/archive", free: true }]);
+  assert.deepEqual(rule, { pattern: "/archive", free: true });
+});
+
+test("a free rule that also names a price is refused, either field", () => {
+  assert.throws(() => normalizePriceRules([{ pattern: "/a", free: true, priceUsdc: 0.01 }]), /free and also names a price/);
+  assert.throws(() => normalizePriceRules([{ pattern: "/a", free: true, citationMultiplier: 2 }]), /free and also names a price/);
+});
+
+test("free must be literally true; false is no flag at all", () => {
+  assert.throws(() => normalizePriceRules([{ pattern: "/a", free: "yes" }]), /not true or false/);
+  assert.throws(() => normalizePriceRules([{ pattern: "/a", free: false }]), /neither a price/);
+});
+
+test("the most specific rule wins across free and priced, both ways round", () => {
+  const rules = normalizePriceRules([
+    { pattern: "/news", free: true },
+    { pattern: "/news/analysis", priceUsdc: 0.05 },
+    { pattern: "/research", priceUsdc: 0.02 },
+    { pattern: "/research/preview", free: true },
+  ]);
+  assert.equal(resolvePriceRule(rules, "/news/2024/05/x")?.free, true);
+  assert.equal(resolvePriceRule(rules, "/news/analysis/y")?.priceUsdc, 0.05);
+  assert.equal(resolvePriceRule(rules, "/research/paper")?.priceUsdc, 0.02);
+  assert.equal(resolvePriceRule(rules, "/research/preview/z")?.free, true);
+});
+
+test("a free pattern listed twice is refused like any duplicate", () => {
+  assert.throws(() => normalizePriceRules([{ pattern: "/a", free: true }, { pattern: "/a", priceUsdc: 0.01 }]), /listed twice/);
+});
