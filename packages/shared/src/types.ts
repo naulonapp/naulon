@@ -266,8 +266,9 @@ export interface PaymentEvidence {
  *  - `fleet`:    the gate's own signed origin pull.
  *  - `unavailable`: the gate or its payment rail gave no verdict, so the read was served rather
  *    than refused. An outage, recorded so the publisher can see what it cost.
+ *  - `rule`:     a path rule the publisher marked free covers the page.
  */
-export const FREE_REASONS = ["unpriced", "terms", "fleet", "unavailable"] as const;
+export const FREE_REASONS = ["unpriced", "terms", "fleet", "unavailable", "rule"] as const;
 export type FreeReason = (typeof FREE_REASONS)[number];
 
 /**

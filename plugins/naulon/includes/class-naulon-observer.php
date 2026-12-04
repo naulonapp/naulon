@@ -61,7 +61,7 @@ class Naulon_Observer {
 	 * Why an agent read was free. Mirrors `FREE_REASONS` in `@naulon/shared`;
 	 * `VerdictFixturesTest` holds it to `test-fixtures/verdict-cases.json`.
 	 */
-	const FREE_REASONS = array( 'unpriced', 'terms', 'fleet', 'unavailable' );
+	const FREE_REASONS = array( 'unpriced', 'terms', 'fleet', 'unavailable', 'rule' );
 
 	/** Reports that have not been accepted yet. Bounded; see the class docblock. */
 	const OPTION_PENDING = 'naulon_observe_pending';
@@ -197,7 +197,7 @@ class Naulon_Observer {
 	 *     @type string     $classified_as Optional. 'human' is honoured only with an identity check.
 	 *     @type array|null $identity      Optional. Naulon_Identity::check() result.
 	 *     @type string     $forged_from   Optional. The /24 or /48 a forged claim came from.
-	 *     @type string     $free_reason   Optional. Why a free read was free: unpriced|terms|fleet|unavailable.
+	 *     @type string     $free_reason   Optional. Why a free read was free: unpriced|terms|fleet|unavailable|rule.
 	 * }
 	 * @return array|null
 	 */
