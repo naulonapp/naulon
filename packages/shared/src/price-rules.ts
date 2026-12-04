@@ -274,12 +274,78 @@ export function resolvePriceRule(
   // `/*free`) would let any agent read a priced page free.
   const q = t.indexOf("?");
   const path = q === -1 ? t : t.slice(0, q);
+  let won: PriceRule | undefined;
   for (const rule of rules) {
     // An agent rule is invisible to every caller but the verified agent it names.
     if (rule.agent !== undefined && rule.agent !== agent) continue;
-    if (matchesPublisherPattern(rule.pattern, rule.free ? path : t)) return rule;
+    if (matchesPublisherPattern(rule.pattern, rule.free ? path : t)) {
+      won = rule;
+      break;
+    }
+  }
+  return won?.free ? freeUnderEverySpelling(rules, agent, path, won) : won;
+}
+
+/**
+ * Free only when the free rule still wins under every spelling an origin may serve as the same page.
+ *
+ * The gate forwards the path as written, and origins disagree about which spellings are one page:
+ * nginx decodes `%2F`, servlet containers drop `;params`, IIS ignores case, Express answers a
+ * trailing slash. A spelling that falls out of a priced rule into a free one would read the priced
+ * page for nothing: `/premium%2Fx` under a free `/*` is the `/premium/*` page on nginx. The check
+ * costs nothing on a priced read: it runs only after a free rule has won.
+ *
+ * A trailing slash is weighed more gently: `/news` under a free `/news/` legitimately falls to the
+ * site price, so dropping the slash may find no rule, but it may never find a priced one.
+ */
+function freeUnderEverySpelling(
+  rules: readonly PriceRule[],
+  agent: string | undefined,
+  path: string,
+  free: PriceRule,
+): PriceRule | undefined {
+  const page = canonicalPath(path);
+  const bare = page.length > 1 && page.endsWith("/") ? page.slice(0, -1) : page;
+  for (const [spelling, fold, mayMiss] of [
+    [page, false, false],
+    [page, true, false],
+    [bare, false, true],
+    [bare, true, true],
+  ] as const) {
+    if (spelling === path && !fold) continue;
+    const r = firstRule(rules, agent, fold ? spelling.toLowerCase() : spelling, fold);
+    if (r?.free) continue;
+    if (r === undefined && mayMiss) continue;
+    return r;
+  }
+  return free;
+}
+
+/** The first path rule a path meets, optionally with case ignored on both sides. */
+function firstRule(rules: readonly PriceRule[], agent: string | undefined, path: string, fold: boolean): PriceRule | undefined {
+  for (const rule of rules) {
+    if (rule.agent !== undefined && rule.agent !== agent) continue;
+    if (matchesPublisherPattern(fold ? rule.pattern.toLowerCase() : rule.pattern, path)) return rule;
   }
   return undefined;
+}
+
+/**
+ * The page an origin is most likely to serve for `path`: `%2F`, `%3B` and `%2E` decoded, `;params`
+ * dropped from each segment, empty segments collapsed and `.` and `..` resolved. A trailing slash
+ * is kept; the caller weighs it on its own.
+ */
+function canonicalPath(path: string): string {
+  const decoded = path.replace(/%2[Ff]/g, "/").replace(/%3[Bb]/g, ";").replace(/%2[Ee]/g, ".");
+  const out: string[] = [];
+  for (const part of decoded.split("/")) {
+    const seg = part.split(";")[0] ?? "";
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") out.pop();
+    else out.push(seg);
+  }
+  const trailing = decoded.endsWith("/") && out.length > 0;
+  return `/${out.join("/")}${trailing ? "/" : ""}`;
 }
 
 /** RFC 3986 §2.3: these never need escaping, so `%61` and `a` are the same path to any origin. */

@@ -315,3 +315,22 @@ test("beside a free rule, a rule naming no price charges the site price there", 
   assert.equal(hit?.priceUsdc, undefined);
   assert.equal(resolvePriceRule(rules, "/about")?.free, true);
 });
+
+test("a free rule holds only while it still wins under every spelling the origin may serve as that page", () => {
+  const site = normalizePriceRules([{ pattern: "/*", free: true }, { pattern: "/premium/*", priceUsdc: 0.05 }]);
+  // nginx decodes %2F, servlets drop ;params, IIS ignores case, and dot segments walk out of the free folder.
+  for (const spelling of ["/premium%2Fx", "/premium%2fx", "/PREMIUM/x", "/premium;a/x", "/free/..%2Fpremium/x", "/free/%2E%2E/premium/x"]) {
+    assert.equal(resolvePriceRule(site, spelling)?.priceUsdc, 0.05, spelling);
+  }
+  assert.equal(resolvePriceRule(site, "/notes/x")?.free, true);
+  assert.equal(resolvePriceRule(site, "/Notes/X")?.free, true, "case alone keeps a free page free");
+
+  const news = normalizePriceRules([{ pattern: "/news/", free: true }, { pattern: "/news/analysis$", priceUsdc: 0.05 }]);
+  // Express answers /news/analysis/ with the page /news/analysis$ prices.
+  for (const spelling of ["/news/analysis/", "/news/analysis//", "/news/analysis%2F"]) {
+    assert.equal(resolvePriceRule(news, spelling)?.priceUsdc, 0.05, spelling);
+  }
+  // The free folder's own index: dropping its slash finds no rule, which is not a priced one.
+  assert.equal(resolvePriceRule(news, "/news/")?.free, true);
+  assert.equal(resolvePriceRule(news, "/news/today")?.free, true);
+});
