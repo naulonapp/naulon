@@ -4,6 +4,7 @@ import {
   MAX_PATTERN_LEN,
   MAX_PRICE_RULES,
   normalizePathPatterns,
+  normalizeMatchTarget,
   normalizePriceRules,
   resolvePriceRule,
 } from "./price-rules.ts";
@@ -286,4 +287,22 @@ test("the most specific rule wins across free and priced, both ways round", () =
 
 test("a free pattern listed twice is refused like any duplicate", () => {
   assert.throws(() => normalizePriceRules([{ pattern: "/a", free: true }, { pattern: "/a", priceUsdc: 0.01 }]), /listed twice/);
+});
+
+test("a query cannot reach a free rule: free matches the path alone", () => {
+  const rules = normalizePriceRules([{ pattern: "/premium", priceUsdc: 0.05 }, { pattern: "/*free", free: true }]);
+  assert.equal(resolvePriceRule(rules, "/premium/x?ref=free")?.priceUsdc, 0.05);
+  assert.equal(resolvePriceRule(rules, "/carefree")?.free, true);
+});
+
+test("a nested priced rule cannot be dodged by spelling its path differently", () => {
+  const rules = normalizePriceRules([{ pattern: "/news", free: true }, { pattern: "/news/analysis", priceUsdc: 0.05 }]);
+  for (const t of ["/news//analysis/x", "/news/%61nalysis/x", "//news/analysis/x", "/news/%61%6Ealysis/x"]) {
+    assert.equal(resolvePriceRule(rules, t)?.priceUsdc, 0.05, t);
+  }
+});
+
+test("normalizing keeps reserved escapes and the query as written", () => {
+  assert.equal(normalizeMatchTarget("/a%2Fb//c?x=%61"), "/a%2Fb/c?x=%61");
+  assert.equal(normalizeMatchTarget("/%7Euser/%41"), "/~user/A");
 });

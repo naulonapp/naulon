@@ -264,10 +264,36 @@ export function resolvePriceRule(
 ): PriceRule | undefined {
   if (!rules || rules.length === 0 || target === undefined) return undefined;
   const agent = verifiedAgent?.toLowerCase();
+  const t = normalizeMatchTarget(target);
+  // A free rule is matched on the path alone. Free is the one outcome that costs the caller nothing,
+  // so a match the caller could reach by writing a query (`/premium/x?ref=free` against a free
+  // `/*free`) would let any agent read a priced page free.
+  const q = t.indexOf("?");
+  const path = q === -1 ? t : t.slice(0, q);
   for (const rule of rules) {
     // An agent rule is invisible to every caller but the verified agent it names.
     if (rule.agent !== undefined && rule.agent !== agent) continue;
-    if (matchesPublisherPattern(rule.pattern, target)) return rule;
+    if (matchesPublisherPattern(rule.pattern, rule.free ? path : t)) return rule;
   }
   return undefined;
+}
+
+/** RFC 3986 §2.3: these never need escaping, so `%61` and `a` are the same path to any origin. */
+const UNRESERVED_ESCAPE = /%(?:4[1-9A-Fa-f]|5[0-9Aa]|6[1-9A-Fa-f]|7[0-9Aa]|3[0-9]|2[DdEe]|5[Ff]|7[Ee])/g;
+
+/**
+ * The target a rule is matched against: repeated slashes in the path collapsed to one, and
+ * percent-escapes of unreserved characters decoded, before the query.
+ *
+ * Rules nest (a priced `/news/analysis` inside a free `/news`), so a path an origin serves as the
+ * priced page must never be spellable as one only the free rule matches. `/news//analysis/x` and
+ * `/news/%61nalysis/x` reach the same page on most origins; unnormalised, both slipped past the priced
+ * rule and read free. Reserved escapes (`%2F`, `%3F`) are left alone: decoding them changes the path.
+ */
+export function normalizeMatchTarget(target: string): string {
+  const q = target.indexOf("?");
+  const path = q === -1 ? target : target.slice(0, q);
+  const rest = q === -1 ? "" : target.slice(q);
+  const clean = path.replace(UNRESERVED_ESCAPE, (e) => String.fromCharCode(parseInt(e.slice(1), 16))).replace(/\/{2,}/g, "/");
+  return clean + rest;
 }
