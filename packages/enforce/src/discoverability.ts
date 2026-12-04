@@ -312,8 +312,9 @@ export function buildX402Manifest(
             kinds: ["read", "citation"],
             selectKindHeader: "X-Naulon-Kind",
             note:
-              "Every path on this site is tolled except the listed exclusions and the always-free"
-              + " discovery surfaces (robots, sitemaps, feeds, favicon). GET any URL to receive a 402"
+              "Every path on this site is tolled except the listed exclusions"
+              + (freePatterns.length > 0 ? ", the paths payment.price.freePatterns makes free (the most specific rule wins)," : "")
+              + " and the always-free discovery surfaces (robots, sitemaps, feeds, favicon). GET any URL to receive a 402"
               + " with concrete PaymentRequirements.",
           }
         : {
