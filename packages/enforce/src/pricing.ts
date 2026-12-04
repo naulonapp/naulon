@@ -146,8 +146,11 @@ export function tollPrice(
 export function tollPriceUnder(
   publisher: Pick<PublisherConfig, "price" | "citationMultiplier">,
   kind: TollKind,
-  rule: { priceUsdc?: number; citationMultiplier?: number } | undefined,
+  rule: { priceUsdc?: number; citationMultiplier?: number; free?: true } | undefined,
 ): Usdc {
+  // A free rule costs nothing, whichever kind: it is answered before any quote is built, and a caller
+  // that prices a path without quoting it (a licence sum, a directory row) must not read the site price.
+  if (rule?.free) return usdc(0);
   // A rule overrides either money field INDEPENDENTLY: one that names only a citation multiplier
   // keeps the site's read price, and vice versa. No rule ⇒ the two site values, byte-identical to
   // before this field existed.

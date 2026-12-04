@@ -323,3 +323,10 @@ test("a priced rule inside a free one still charges, at its own price", async ()
   assert.ok(q);
   assert.equal(q.price, 0.02);
 });
+
+test("tollPrice of a free path is zero for both kinds, never the site price", () => {
+  const p = publisher({ priceRules: [{ pattern: "/essays/drafts", free: true }] });
+  assert.equal(tollPrice(p, "read", "/essays/drafts/x"), 0);
+  assert.equal(tollPrice(p, "citation", "/essays/drafts/x"), 0);
+  assert.equal(tollPrice(p, "read", "/essays/x"), 0.001);
+});
