@@ -8,6 +8,10 @@ not change. The WordPress plugin keeps its own changelog in
 `plugins/naulon/readme.txt`: that is the one WordPress shows a publisher, and it is
 written for them rather than for integrators.
 
+The Zotero plugin shipped from here once, in v0.19.0. It now lives in
+[naulonapp/naulon-zotero](https://github.com/naulonapp/naulon-zotero), with its own releases and
+changelog.
+
 `@naulon/tollgate`, `@naulon/dashboard` and `@naulon/attribution` are not on npm: the
 gate ships as a Docker image, and the other two are workspace-internal.
 
@@ -16,14 +20,8 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## Unreleased
 
-`@naulon/wayfarer-mcp`, `@naulon/wayfarer`, `@naulon/shared`, `@naulon/enforce`, `@naulon/tollgate`, `@naulon/sdk`,
-the Python SDK and the WordPress plugin.
-
-### Changed
-- `@naulon/wayfarer` depends on `@circle-fin/x402-batching` 4.0. Its Gateway buyer signs the
-  batching version a 402 names: version 1 as before, and version 2, which adds the token address to
-  the signed domain as `salt`. Circle accepts version 1 for USDC only. A naulon gate still quotes
-  version 1.
+`@naulon/shared`, `@naulon/enforce`, the Python SDK and the WordPress plugin. The gate image carries
+`@naulon/tollgate`.
 
 ### Added
 - A price rule can make a path free: `{ "pattern": "/news", "free": true }`. The most specific rule
@@ -33,6 +31,33 @@ the Python SDK and the WordPress plugin.
   under it as free with the new reason `rule`, the x402 manifest lists `freePatterns`, RSL prints a
   free block, and a quote's 204 carries `naulon-free-reason: rule`. The Python SDK and the
   WordPress plugin read that header and report the read as free by the rule.
+
+### Removed
+- The Zotero plugin moved to its own repository,
+  [naulonapp/naulon-zotero](https://github.com/naulonapp/naulon-zotero), which releases it on its own
+  version tags. A copy installed from v0.19.0 updates to it on its own: that release's
+  `zotero-updates.json` now points at the plugin's 0.1.1 there.
+
+## v0.19.0
+
+Ships `@naulon/sdk` **0.8.0**, `@naulon/shared` **0.9.0**, `@naulon/wayfarer` **0.9.0**, `@naulon/wayfarer-mcp`
+**0.9.0**, `@naulon/enforce` **0.12.1** (its dependency ranges only), and the first Zotero plugin, **0.1.0**, as
+`naulon-zotero.xpi` on this release. The WordPress plugin did not change.
+
+### Added (Zotero plugin)
+- **Pin for naulon** in the PDF reader keeps the selected passage as a note under the paper, with its
+  page and SHA-256. The item's naulon section checks the sentence you cite it for, shows the grade
+  with the paper's own words, and seals the item's pinned sentences as a lockfile. Sign-in is OAuth
+  with PKCE through Zotero's local server; a check spends one research credit once the person
+  allows checks for the app in naulon.
+
+### Changed
+- `@naulon/wayfarer` depends on `@circle-fin/x402-batching` 4.0. Its Gateway buyer signs the
+  batching version a 402 names: version 1 as before, and version 2, which adds the token address to
+  the signed domain as `salt`. Circle accepts version 1 for USDC only. A naulon gate still quotes
+  version 1.
+
+### Added
 - `decorateToolResults(server, decorate, { onError })` passes every `tools/call` result through a
   host's function before it is sent, the package's tools and the host's alike. It returns a new
   result or null to leave it. A decorator that throws costs the caller nothing: the result goes out
