@@ -141,3 +141,18 @@ test("the Dockerfile installs every workspace and builds the published packages 
   const order = /PUBLISHED_PACKAGES:\s*"([^"]+)"/.exec(workflow)![1]!.trim().split(/\s+/);
   assert.deepEqual(built, order, "Dockerfile builds the published packages in release.yml's order");
 });
+
+test("the Dockerfile puts every file the services write on the /data volume", () => {
+  const dockerfile = readFileSync(join(PACKAGES, "..", "Dockerfile"), "utf8");
+  const config = readFileSync(join(PACKAGES, "shared", "src", "config.ts"), "utf8");
+  // A key whose default sits under the repo root resolves, in the image, to a root-owned package
+  // directory the `node` user cannot write. NAULON_DATA_DIR went missing this way and the gate
+  // died on EACCES in the image smoke test on every tag from v0.17.0 to v0.19.1.
+  const rooted = new Set([...config.matchAll(/^const (DEFAULT_\w+) = join\(REPO_ROOT, "data\//gm)].map((m) => m[1]!));
+  const keys = [...config.matchAll(/^\s*(\w+): z\.string\(\)\.default\((DEFAULT_\w+)\)/gm)]
+    .filter((m) => rooted.has(m[2]!))
+    .map((m) => m[1]!);
+  assert.ok(keys.length >= 7, `found only ${keys.length} data keys in config.ts; the pattern above no longer matches it`);
+  const missing = keys.filter((k) => !new RegExp(`^\\s*(ENV\\s+)?${k}=/data/`, "m").test(dockerfile));
+  assert.deepEqual(missing, [], "Dockerfile ENV names every data path under /data");
+});

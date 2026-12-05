@@ -86,7 +86,8 @@ ENV EVENTS_PATH=/data/events.jsonl \
     OBSERVATIONS_PATH=/data/observations.jsonl \
     WEBHOOK_DELIVERIES_PATH=/data/webhook-deliveries.jsonl \
     PAYOUTS_PATH=/data/payouts.jsonl \
-    WAYFARER_LICENSE_PATH=/data/wayfarer-licenses.json
+    WAYFARER_LICENSE_PATH=/data/wayfarer-licenses.json \
+    NAULON_DATA_DIR=/data/state
 
 # DASHBOARD_BIND is deliberately NOT set here. Inside a container 127.0.0.1 means
 # "unreachable from the host", so widening it is what makes the console usable — and
