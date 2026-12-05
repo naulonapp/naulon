@@ -403,7 +403,7 @@ class Naulon_Client {
 	 * @param string|null $base   Override base URL (validating a pasted self-host gate URL before
 	 *                            it is stored), else the configured one.
 	 * @param array       $extra_headers Additional headers this one call sends, name => value.
-	 * @return array {ok:bool, status:int, body:array|null, error:string}
+	 * @return array {ok:bool, status:int, body:array|null, error:string, free_reason?:string}
 	 */
 	private function request( $method, $path, $body, $timeout, $key = null, $base = null, array $extra_headers = array() ) {
 		$api_key = null === $key ? Naulon_Settings::credential() : $key;
@@ -446,10 +446,13 @@ class Naulon_Client {
 		}
 
 		return array(
-			'ok'     => $status >= 200 && $status < 300,
-			'status' => $status,
-			'body'   => $parsed,
-			'error'  => '',
+			'ok'          => $status >= 200 && $status < 300,
+			'status'      => $status,
+			'body'        => $parsed,
+			'error'       => '',
+			// Why a quote's 204 is free, when the gate says: `rule` for a page under the
+			// publisher's free path rule. Empty on every other answer.
+			'free_reason' => strtolower( trim( (string) wp_remote_retrieve_header( $response, 'naulon-free-reason' ) ) ),
 		);
 	}
 }

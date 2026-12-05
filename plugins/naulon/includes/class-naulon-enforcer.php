@@ -81,6 +81,14 @@ class Naulon_Enforcer {
 	 */
 	private $forged_from = '';
 
+	/**
+	 * Why the last quote answered free, as the gate named it on its 204 (`rule`), or '' when it
+	 * named nothing. Set by built_402, read by the decision that serves the free read.
+	 *
+	 * @var string
+	 */
+	private $quote_free_reason = '';
+
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -583,6 +591,11 @@ class Naulon_Enforcer {
 		$built = $this->built_402( $resource, $slug, $kind );
 		if ( null === $built ) {
 			// No price (free article), or the control plane is unreachable. Either way: serve.
+			// A page under the publisher's free path rule is said so, so the Audit can tell a
+			// choice from a page nobody priced.
+			if ( 'rule' === $this->quote_free_reason ) {
+				return $this->logged( $this->free( "free by the site's rule", array( 'free_reason' => 'rule' ) ), $subject );
+			}
 			return $this->logged( $this->free( 'no quote available' ), $subject );
 		}
 
@@ -679,9 +692,13 @@ class Naulon_Enforcer {
 	 * @return array|null {header, legs, quote}
 	 */
 	private function built_402( $resource, $slug, $kind ) {
-		$cache_key = 'naulon_402_' . md5( $slug . '|' . $kind );
-		$cached    = get_transient( $cache_key );
+		$cache_key               = 'naulon_402_' . md5( $slug . '|' . $kind );
+		$cached                  = get_transient( $cache_key );
+		$this->quote_free_reason = '';
 		if ( is_array( $cached ) ) {
+			if ( isset( $cached['free_reason'] ) && is_string( $cached['free_reason'] ) ) {
+				$this->quote_free_reason = $cached['free_reason'];
+			}
 			return isset( $cached['header'] ) ? $cached : null;
 		}
 
@@ -690,7 +707,9 @@ class Naulon_Enforcer {
 		// 204 = the deliberate don't-gate signal. Cache it too, so a free article does not ask
 		// again on every crawl.
 		if ( $response['ok'] && 204 === $response['status'] ) {
-			set_transient( $cache_key, array( 'free' => true ), self::QUOTE_TTL );
+			$why                     = isset( $response['free_reason'] ) && in_array( $response['free_reason'], Naulon_Observer::FREE_REASONS, true ) ? $response['free_reason'] : '';
+			$this->quote_free_reason = $why;
+			set_transient( $cache_key, array( 'free' => true, 'free_reason' => $why ), self::QUOTE_TTL );
 			return null;
 		}
 		if ( ! $response['ok'] || ! isset( $response['body']['x402']['header'] ) ) {
@@ -1108,10 +1127,11 @@ class Naulon_Enforcer {
 	 * @return void
 	 */
 	public function reset() {
-		$this->decision      = null;
-		$this->requester     = null;
-		$this->agent_verdict = null;
-		$this->identity      = null;
-		$this->forged_from   = '';
+		$this->decision          = null;
+		$this->requester         = null;
+		$this->agent_verdict     = null;
+		$this->identity          = null;
+		$this->forged_from       = '';
+		$this->quote_free_reason = '';
 	}
 }

@@ -142,7 +142,7 @@ class ObserveReportTest extends WP_UnitTestCase {
 		foreach ( $this->responses as $fragment => $canned ) {
 			if ( false !== strpos( $url, $fragment ) ) {
 				return array(
-					'headers'  => array(),
+					'headers'  => isset( $canned['headers'] ) ? $canned['headers'] : array(),
 					'body'     => wp_json_encode( $canned['body'] ),
 					'response' => array( 'code' => $canned['code'], 'message' => '' ),
 				);
@@ -224,6 +224,35 @@ class ObserveReportTest extends WP_UnitTestCase {
 		$report = $this->sent()[0];
 		$this->assertSame( 'served-free', $report['verdict'] );
 		$this->assertArrayNotHasKey( 'priceMicro', $report, 'nothing was priced, so nothing is claimed' );
+	}
+
+	public function test_a_page_free_by_the_sites_rule_is_reported_as_the_rule_not_as_unpriced() {
+		$this->responses['/_naulon/quote'] = array(
+			'code'    => 204,
+			'body'    => null,
+			'headers' => array( 'naulon-free-reason' => 'rule' ),
+		);
+		$this->crawl();
+		$report = $this->sent()[0];
+		$this->assertSame( 'served-free', $report['verdict'] );
+		$this->assertSame( 'rule', $report['freeReason'] );
+
+		// The second read answers from the cached 204, which must keep its reason.
+		$this->observed = array();
+		unset( $this->responses['/_naulon/quote'] );
+		$this->crawl();
+		$this->assertSame( 'rule', $this->sent()[0]['freeReason'], 'the cached 204 keeps its reason' );
+	}
+
+	public function test_a_204_that_names_no_reason_claims_none() {
+		$this->responses['/_naulon/quote'] = array(
+			'code'    => 204,
+			'body'    => null,
+			'headers' => array( 'naulon-free-reason' => 'because' ),
+		);
+		$this->crawl();
+
+		$this->assertArrayNotHasKey( 'freeReason', $this->sent()[0], 'an unknown reason is not passed on' );
 	}
 
 	// ── What never leaves ────────────────────────────────────────────────────────────────────

@@ -16,7 +16,8 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## Unreleased
 
-`@naulon/wayfarer-mcp`, `@naulon/wayfarer`, `@naulon/shared` and `@naulon/sdk`.
+`@naulon/wayfarer-mcp`, `@naulon/wayfarer`, `@naulon/shared`, `@naulon/enforce`, `@naulon/tollgate`, `@naulon/sdk`,
+the Python SDK and the WordPress plugin.
 
 ### Changed
 - `@naulon/wayfarer` depends on `@circle-fin/x402-batching` 4.0. Its Gateway buyer signs the
@@ -25,6 +26,13 @@ tags and the auto-generated notes on each GitHub Release.
   version 1.
 
 ### Added
+- A price rule can make a path free: `{ "pattern": "/news", "free": true }`. The most specific rule
+  wins, so a priced `/news/analysis` inside it still charges. A free rule holds only while it also
+  wins for the same page spelled with `%2F`, `;params`, another case or a trailing slash, so a
+  priced page cannot be read free by spelling its address another way. `decide` answers a read
+  under it as free with the new reason `rule`, the x402 manifest lists `freePatterns`, RSL prints a
+  free block, and a quote's 204 carries `naulon-free-reason: rule`. The Python SDK and the
+  WordPress plugin read that header and report the read as free by the rule.
 - `decorateToolResults(server, decorate, { onError })` passes every `tools/call` result through a
   host's function before it is sent, the package's tools and the host's alike. It returns a new
   result or null to leave it. A decorator that throws costs the caller nothing: the result goes out
