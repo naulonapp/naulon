@@ -22,6 +22,16 @@ tags and the auto-generated notes on each GitHub Release.
 
 No package changed.
 
+## v0.19.2
+
+Ships the gate image only. No npm package, the WordPress plugin or the Python package changed.
+
+### Fixed
+- The `ghcr.io/naulonapp/naulon` image boots again. Since v0.17.0 the gate kept its Connect state
+  under a directory the container's `node` user cannot write, so it exited on `EACCES` and no image
+  was published from v0.17.0 to v0.19.1. `latest` still pointed at an older gate. The image now sets
+  `NAULON_DATA_DIR=/data/state`, on the volume with every other file the services write.
+
 ## v0.19.1
 
 Ships `@naulon/shared` **0.9.1**, `@naulon/enforce` **0.12.2**, `@naulon/wayfarer` and `@naulon/wayfarer-mcp` **0.9.1**
