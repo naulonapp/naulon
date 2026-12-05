@@ -20,8 +20,13 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## Unreleased
 
-`@naulon/shared`, `@naulon/enforce`, the Python SDK and the WordPress plugin. The gate image carries
-`@naulon/tollgate`.
+No package changed.
+
+## v0.19.1
+
+Ships `@naulon/shared` **0.9.1**, `@naulon/enforce` **0.12.2**, `@naulon/wayfarer` and `@naulon/wayfarer-mcp` **0.9.1**
+(their dependency ranges only) and the WordPress plugin **0.9.1**. The gate image carries `@naulon/tollgate`. The
+Python half is `python-v0.2.1`.
 
 ### Added
 - A price rule can make a path free: `{ "pattern": "/news", "free": true }`. The most specific rule
@@ -37,6 +42,15 @@ tags and the auto-generated notes on each GitHub Release.
   [naulonapp/naulon-zotero](https://github.com/naulonapp/naulon-zotero), which releases it on its own
   version tags. A copy installed from v0.19.0 updates to it on its own: that release's
   `zotero-updates.json` now points at the plugin's 0.1.1 there.
+
+## python-v0.2.1
+
+Ships `naulon` **0.2.1** on PyPI, the Python half of v0.19.1.
+
+### Added
+- A quote that answers 204 with `naulon-free-reason: rule` is reported as free by the publisher's
+  rule (`freeReason: "rule"`), and the client returns `FREE_BY_RULE` for it, cached like any other
+  free answer.
 
 ## v0.19.0
 
