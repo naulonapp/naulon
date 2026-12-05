@@ -61,6 +61,8 @@ class Answer:
 
 
 FREE: Literal["free"] = "free"
+# Free because a path rule the publisher set covers the page, not because it has no price.
+FREE_BY_RULE: Literal["free-rule"] = "free-rule"
 
 
 def gate_answer(status: int, body: Any) -> GateVerdict | None:
@@ -124,7 +126,7 @@ class GateClient:
         self._s = settings
         self._gates = gates
         self._clock = clock
-        self._quotes: dict[tuple[str, str, str], tuple[float, Built | Literal["free"]]] = {}
+        self._quotes: dict[tuple[str, str, str], tuple[float, Built | Literal["free", "free-rule"]]] = {}
         self._lock = threading.Lock()
 
     def _call(
@@ -156,7 +158,7 @@ class GateClient:
 
     def quote(
         self, resource: str, slug: str, kind: str, verified_agent: str | None = None, site: Site | None = None
-    ) -> Built | Literal["free"] | None:
+    ) -> Built | Literal["free", "free-rule"] | None:
         """The built 402 for `resource`, "free" when the gate says it is not tolled (204), or None
         when no answer was usable (which serves the page)."""
         # A verified agent may be priced by its own rule, so its quote is cached apart.
@@ -178,8 +180,9 @@ class GateClient:
         if res is None:
             return None
         if res.status == 204:
-            self._remember(key, now, FREE)
-            return FREE
+            free = FREE_BY_RULE if res.headers.get("naulon-free-reason") == "rule" else FREE
+            self._remember(key, now, free)
+            return free
         body = _json(res)
         x402 = body.get("x402") if res.status == 200 and isinstance(body, dict) else None
         if not isinstance(x402, dict) or not isinstance(x402.get("header"), str):
@@ -195,7 +198,7 @@ class GateClient:
             self._remember(key, now, built)
         return built
 
-    def _remember(self, key: tuple[str, str, str], now: float, value: Built | Literal["free"]) -> None:
+    def _remember(self, key: tuple[str, str, str], now: float, value: Built | Literal["free", "free-rule"]) -> None:
         with self._lock:
             if len(self._quotes) > 5_000:
                 self._quotes.clear()

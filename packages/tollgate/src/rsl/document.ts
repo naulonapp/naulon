@@ -364,8 +364,12 @@ export function rslContentBlocks(terms: RslTenantTerms): RslContentBlock[] {
   /** A rule already spoken for by a scope block, so it is never emitted a second time. Identity, not
    *  pattern equality: two rules may legitimately share nothing but their subtree. */
   const claimed = new Set<PriceRule>();
+  // The FREE-only licence set, for a section the publisher carved out of a whole-site toll or marked
+  // free with a rule. It permits what a paid section permits, at no cost, not merely `search`, because
+  // a free section is not gated at all and an agent may read it the same way a person can.
+  const freeOnly: LicenseBlock[] = [{ usage: ["search", "ai-input", "ai-index"], payment: { type: "free" } }];
   const licensesFor = (rule: PriceRule | undefined): LicenseBlock[] =>
-    licenseBlocksAt(
+    rule?.free ? freeOnly : licenseBlocksAt(
       terms,
       rule?.priceUsdc ?? terms.priceUsdc,
       rule?.citationMultiplier ?? terms.citationMultiplier ?? 1,
@@ -378,11 +382,6 @@ export function rslContentBlocks(terms: RslTenantTerms): RslContentBlock[] {
   const contentBlock = (pattern: string, licenses: LicenseBlock[]): void => {
     for (const literal of publisherPatterns(pattern)) blocks.push({ pattern: literal, licenses });
   };
-
-  // The FREE-only licence set, for a section the publisher carved out of a whole-site toll. It
-  // permits what a paid section permits, at no cost — not merely `search`, because an excluded
-  // section is not gated at all and an agent may read it the same way a person can.
-  const freeOnly: LicenseBlock[] = [{ usage: ["search", "ai-input", "ai-index"], payment: { type: "free" } }];
 
   if (site) {
     const scope = terms.gateScope?.mode === "site" ? terms.gateScope : undefined;

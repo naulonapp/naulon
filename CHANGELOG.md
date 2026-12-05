@@ -20,7 +20,17 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## Unreleased
 
-No package changed.
+`@naulon/shared`, `@naulon/enforce`, the Python SDK and the WordPress plugin. The gate image carries
+`@naulon/tollgate`.
+
+### Added
+- A price rule can make a path free: `{ "pattern": "/news", "free": true }`. The most specific rule
+  wins, so a priced `/news/analysis` inside it still charges. A free rule holds only while it also
+  wins for the same page spelled with `%2F`, `;params`, another case or a trailing slash, so a
+  priced page cannot be read free by spelling its address another way. `decide` answers a read
+  under it as free with the new reason `rule`, the x402 manifest lists `freePatterns`, RSL prints a
+  free block, and a quote's 204 carries `naulon-free-reason: rule`. The Python SDK and the
+  WordPress plugin read that header and report the read as free by the rule.
 
 ### Removed
 - The Zotero plugin moved to its own repository,

@@ -25,7 +25,7 @@ PROOF_HEADER = "x-naulon-proof"
 AGENT_ID_HEADER = "x-naulon-agent"
 KIND_HEADER = "x-naulon-kind"
 
-FreeReason = Literal["unpriced", "terms", "fleet", "unavailable"]
+FreeReason = Literal["unpriced", "terms", "fleet", "unavailable", "rule"]
 TollKind = Literal["read", "citation"]
 _OPERATOR_ID_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
 

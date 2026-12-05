@@ -19,7 +19,7 @@ from typing import Any
 
 from naulon import botauth
 from naulon._log import warn_error
-from naulon.client import FREE, Answer, Built, GateClient
+from naulon.client import FREE, FREE_BY_RULE, Answer, Built, GateClient
 from naulon.config import ConfigCache
 from naulon.decide import Pass, Recheck, Refuse, Toll, Who, decide
 from naulon.facts import RequestFacts
@@ -233,8 +233,9 @@ class Naulon:
         built = self.client.quote(resource, t.slug, t.kind, t.who.verified_agent, self._site(facts))
         if built is None:
             return self._served_free(facts, t, "unavailable")
-        if built is FREE:
-            self._report(facts, t.slug, "served-free", t.kind, t.who, freeReason="unpriced")
+        if built is FREE or built is FREE_BY_RULE:
+            why = "rule" if built is FREE_BY_RULE else "unpriced"
+            self._report(facts, t.slug, "served-free", t.kind, t.who, freeReason=why)
             return KEEP
         assert isinstance(built, Built)
         ask = built.ask_micro

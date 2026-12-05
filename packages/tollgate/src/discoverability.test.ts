@@ -226,6 +226,23 @@ test("a rule naming only a multiplier keeps the base read price and says which m
   assert.equal(rule?.citation.multiplier, 20);
 });
 
+test("a free rule is listed as free and never declared at a price", () => {
+  const m = buildX402Manifest({
+    ...fixturePublisher(),
+    priceRules: [{ pattern: "/essays/premium", priceUsdc: 0.1 }, { pattern: "/essays", free: true }],
+  });
+  assert.deepEqual(m.payment.price.rules?.map((r) => r.pattern), ["/essays/premium"]);
+  assert.deepEqual(m.payment.price.freePatterns, ["/essays"]);
+});
+
+test("a site-scope note names the free patterns when there are some, and only then", () => {
+  const site = { ...fixturePublisher(), gateScope: { mode: "site" as const, excludePrefixes: [] } };
+  const withFree = buildX402Manifest({ ...site, priceRules: [{ pattern: "/essays", free: true }] });
+  const without = buildX402Manifest(site);
+  assert.match(withFree.resources.note, /freePatterns/);
+  assert.doesNotMatch(without.resources.note, /freePatterns/);
+});
+
 test("no rules ⇒ the manifest is byte-identical to before the field existed", () => {
   const withEmpty = buildX402Manifest({ ...fixturePublisher(), priceRules: [] });
   assert.equal(withEmpty.payment.price.rules, undefined);

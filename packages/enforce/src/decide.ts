@@ -46,6 +46,7 @@ import {
   type PublisherConfig,
   type TollKind,
   chargesReads,
+  resolvePriceRule,
 } from "@naulon/shared";
 import type { FreeReason } from "@naulon/shared";
 
@@ -474,9 +475,16 @@ export async function decide(input: DecideInput): Promise<Decision> {
     }
   }
 
+  // A path the publisher made free is a free read that says so. `quote` answers it the same way (no
+  // quote), but that answer is also what an unknown page gets, and the publisher's audit and the
+  // reader both need to tell a page made free on purpose from one nobody priced.
+  const target = matchTarget(raw.url);
+  const freeRule = resolvePriceRule(publisher.priceRules, target, pricedAgent(verifiedAgent));
+  if (freeRule?.free) return { kind: "free", verdict: `agent (free by the site's rule ${freeRule.pattern})`, obs, because: "rule" };
+
   // Price it. Path plus query selects the per-path price rule, the same input in the same dialect a
   // licence scope and a spec-following client reading the RSL document match against.
-  const q = await quote(publisher, slug, tollKind, matchTarget(raw.url), pricedAgent(verifiedAgent));
+  const q = await quote(publisher, slug, tollKind, target, pricedAgent(verifiedAgent));
   if (!q) return { kind: "passthrough", verdict: "unknown-article", ...(obs.identity ? { obs } : {}) }; // unknown article — don't gate.
   // Nobody to pay. Only an observing publisher is quoted like this, and it never sends the 402, so
   // there are no legs to build. A charging runtime handed such a quote serves the read free, the

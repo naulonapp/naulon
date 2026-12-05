@@ -146,8 +146,11 @@ export function tollPrice(
 export function tollPriceUnder(
   publisher: Pick<PublisherConfig, "price" | "citationMultiplier">,
   kind: TollKind,
-  rule: { priceUsdc?: number; citationMultiplier?: number } | undefined,
+  rule: { priceUsdc?: number; citationMultiplier?: number; free?: true } | undefined,
 ): Usdc {
+  // A free rule costs nothing, whichever kind: it is answered before any quote is built, and a caller
+  // that prices a path without quoting it (a licence sum, a directory row) must not read the site price.
+  if (rule?.free) return usdc(0);
   // A rule overrides either money field INDEPENDENTLY: one that names only a citation multiplier
   // keeps the site's read price, and vice versa. No rule ⇒ the two site values, byte-identical to
   // before this field existed.
@@ -173,6 +176,10 @@ export async function quote(
   path?: string,
   verifiedAgent?: string,
 ): Promise<Quote | undefined> {
+  // A free rule is a free read before anything else is asked: no credits lookup, no quote.
+  const rule = resolvePriceRule(publisher.priceRules, path, verifiedAgent);
+  if (rule?.free) return undefined;
+
   const credits = await publisher.credits.resolve(slug);
   if (!credits) return undefined;
 
@@ -184,7 +191,6 @@ export async function quote(
   // it never builds a 402 from this quote (`decide` returns no legs for an empty payee list).
   if (payees.length === 0 && chargesReads(publisher)) return undefined;
 
-  const rule = resolvePriceRule(publisher.priceRules, path, verifiedAgent);
   const price = tollPriceUnder(publisher, kind, rule);
 
   return {

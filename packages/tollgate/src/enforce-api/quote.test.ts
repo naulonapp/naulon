@@ -66,6 +66,15 @@ test("an untollable resource is 204", async () => {
   assert.equal((await appWith({ priced: undefined }).request(q(), { headers })).status, 204);
 });
 
+test("a 204 says when a free rule is why, so a runtime does not record the page as unpriced", async () => {
+  const ruled = publisherOf("pub_a", { priceRules: [{ pattern: "/essays", free: true }] });
+  const free = await appWith({ priced: undefined, resolveHost: () => ruled }).request(q(), { headers });
+  assert.equal(free.status, 204);
+  assert.equal(free.headers.get("naulon-free-reason"), "rule");
+  const bare = await appWith({ priced: undefined }).request(q(), { headers });
+  assert.equal(bare.headers.get("naulon-free-reason"), null);
+});
+
 test("the stamp fires for an owned host, on a 204 too, and never on a refusal", async () => {
   const calls: string[] = [];
   const hooks = { stampInApp: (id: string, host: string) => void calls.push(`${id}@${host}`) };

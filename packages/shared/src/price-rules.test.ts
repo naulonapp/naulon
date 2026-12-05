@@ -4,6 +4,7 @@ import {
   MAX_PATTERN_LEN,
   MAX_PRICE_RULES,
   normalizePathPatterns,
+  normalizeMatchTarget,
   normalizePriceRules,
   resolvePriceRule,
 } from "./price-rules.ts";
@@ -252,4 +253,84 @@ test("an agent rule prices only the verified agent it names; everyone else sees 
   assert.equal(resolvePriceRule(rules, "/papers/x", "claude.ai")?.priceUsdc, 0.05);
   assert.equal(resolvePriceRule(rules, "/papers/x")?.priceUsdc, 0.05, "an unverified caller never reaches an agent rule");
   assert.equal(resolvePriceRule(rules, "/about")?.priceUsdc, undefined);
+});
+
+/* ── free rules ────────────────────────────────────────────────────────────── */
+
+test("a free rule is stored as free and carries no money field", () => {
+  const [rule] = normalizePriceRules([{ pattern: "/archive", free: true }]);
+  assert.deepEqual(rule, { pattern: "/archive", free: true });
+});
+
+test("a free rule that also names a price is refused, either field", () => {
+  assert.throws(() => normalizePriceRules([{ pattern: "/a", free: true, priceUsdc: 0.01 }]), /free and also names a price/);
+  assert.throws(() => normalizePriceRules([{ pattern: "/a", free: true, citationMultiplier: 2 }]), /free and also names a price/);
+});
+
+test("free must be literally true; false is no flag at all", () => {
+  assert.throws(() => normalizePriceRules([{ pattern: "/a", free: "yes" }]), /not true or false/);
+  assert.throws(() => normalizePriceRules([{ pattern: "/a", free: false }]), /neither a price/);
+});
+
+test("the most specific rule wins across free and priced, both ways round", () => {
+  const rules = normalizePriceRules([
+    { pattern: "/news", free: true },
+    { pattern: "/news/analysis", priceUsdc: 0.05 },
+    { pattern: "/research", priceUsdc: 0.02 },
+    { pattern: "/research/preview", free: true },
+  ]);
+  assert.equal(resolvePriceRule(rules, "/news/2024/05/x")?.free, true);
+  assert.equal(resolvePriceRule(rules, "/news/analysis/y")?.priceUsdc, 0.05);
+  assert.equal(resolvePriceRule(rules, "/research/paper")?.priceUsdc, 0.02);
+  assert.equal(resolvePriceRule(rules, "/research/preview/z")?.free, true);
+});
+
+test("a free pattern listed twice is refused like any duplicate", () => {
+  assert.throws(() => normalizePriceRules([{ pattern: "/a", free: true }, { pattern: "/a", priceUsdc: 0.01 }]), /listed twice/);
+});
+
+test("a query cannot reach a free rule: free matches the path alone", () => {
+  const rules = normalizePriceRules([{ pattern: "/premium", priceUsdc: 0.05 }, { pattern: "/*free", free: true }]);
+  assert.equal(resolvePriceRule(rules, "/premium/x?ref=free")?.priceUsdc, 0.05);
+  assert.equal(resolvePriceRule(rules, "/carefree")?.free, true);
+});
+
+test("a nested priced rule cannot be dodged by spelling its path differently", () => {
+  const rules = normalizePriceRules([{ pattern: "/news", free: true }, { pattern: "/news/analysis", priceUsdc: 0.05 }]);
+  for (const t of ["/news//analysis/x", "/news/%61nalysis/x", "//news/analysis/x", "/news/%61%6Ealysis/x"]) {
+    assert.equal(resolvePriceRule(rules, t)?.priceUsdc, 0.05, t);
+  }
+});
+
+test("normalizing keeps reserved escapes and the query as written", () => {
+  assert.equal(normalizeMatchTarget("/a%2Fb//c?x=%61"), "/a%2Fb/c?x=%61");
+  assert.equal(normalizeMatchTarget("/%7Euser/%41"), "/~user/A");
+});
+
+test("beside a free rule, a rule naming no price charges the site price there", () => {
+  const rules = normalizePriceRules([{ pattern: "/", free: true }, { pattern: "/essays/" }]);
+  const hit = resolvePriceRule(rules, "/essays/x");
+  assert.equal(hit?.pattern, "/essays/");
+  assert.equal(hit?.free, undefined);
+  assert.equal(hit?.priceUsdc, undefined);
+  assert.equal(resolvePriceRule(rules, "/about")?.free, true);
+});
+
+test("a free rule holds only while it still wins under every spelling the origin may serve as that page", () => {
+  const site = normalizePriceRules([{ pattern: "/*", free: true }, { pattern: "/premium/*", priceUsdc: 0.05 }]);
+  // nginx decodes %2F, servlets drop ;params, IIS ignores case, and dot segments walk out of the free folder.
+  for (const spelling of ["/premium%2Fx", "/premium%2fx", "/PREMIUM/x", "/premium;a/x", "/free/..%2Fpremium/x", "/free/%2E%2E/premium/x"]) {
+    assert.equal(resolvePriceRule(site, spelling)?.priceUsdc, 0.05, spelling);
+  }
+  assert.equal(resolvePriceRule(site, "/notes/x")?.free, true);
+  assert.equal(resolvePriceRule(site, "/Notes/X")?.free, true, "case alone keeps a free page free");
+
+  const news = normalizePriceRules([{ pattern: "/news/", free: true }, { pattern: "/news/analysis$", priceUsdc: 0.05 }]);
+  // Express answers /news/analysis/ with the page /news/analysis$ prices.
+  for (const spelling of ["/news/analysis/", "/news/analysis//", "/news/analysis%2F"]) {
+    assert.equal(resolvePriceRule(news, spelling)?.priceUsdc, 0.05, spelling);
+  }
+  // The free folder's own index: dropping its slash finds no rule, which is not a priced one.
+  assert.equal(resolvePriceRule(news, "/news/")?.free, true);
+  assert.equal(resolvePriceRule(news, "/news/today")?.free, true);
 });

@@ -35,13 +35,18 @@
  * refused. Rules are stored specificity-sorted, so the stored order IS the resolution order
  * and the editor can render it without inventing a second explanation of precedence.
  *
- * ## `free` is not expressible here
+ * ## Free is a rule of its own, never a zero price
  *
  * `priceUsdc: 0` is refused. A hosted control plane built on this core fails closed on a quote
  * whose `price <= 0`, and nothing below `USDC_FLOOR` can settle at all, so a zero rule would
- * store an intent the money path can never honour — the publisher would save successfully and
- * get a refused settle with no error to read. Free stays what it already is: `excludePrefixes`,
- * `credits_free_slugs`, or a 404 from the credits source.
+ * store an intent the money path can never honour.
+ *
+ * `free: true` says it instead. A free rule resolves like any other (the most specific match wins),
+ * and a rule naming no money field beside a free one charges the site price, which is how a priced
+ * section inside a free one is written. When a free rule wins, `quote` returns no quote, which is the
+ * free read every runtime already serves for a page the credits source does not know. So a free
+ * section can hold a priced one and a priced section a free one, which `excludePrefixes` cannot: an excluded path is never sent to the gate, so
+ * nothing inside it can be priced again.
  */
 import { matchesPublisherPattern, specificity } from "@naulon/sdk/rsl";
 import { USDC_FLOOR } from "./types.ts";
@@ -71,6 +76,11 @@ export interface PriceRule {
    * the more specific statement.
    */
   agent?: string;
+  /**
+   * The paths this rule matches read free: no quote, no 402, the read a person gets. Carries no
+   * money field, because a free rule that also named a price would be two answers to one question.
+   */
+  free?: true;
 }
 
 /** More than this is not a pricing policy, it is an import that went wrong. */
@@ -159,7 +169,7 @@ export function normalizePriceRules(input: readonly unknown[]): PriceRule[] {
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
       throw new Error("priceRules contains an entry that is not an object");
     }
-    const { pattern, priceUsdc, citationMultiplier, agent } = raw as Record<string, unknown>;
+    const { pattern, priceUsdc, citationMultiplier, agent, free } = raw as Record<string, unknown>;
 
     const p = normalizePathPattern(pattern, "price rule");
     let a: string | undefined;
@@ -182,6 +192,18 @@ export function normalizePriceRules(input: readonly unknown[]): PriceRule[] {
     const rule: PriceRule = { pattern: p };
     if (a !== undefined) rule.agent = a;
 
+    if (free !== undefined && free !== null && free !== false) {
+      if (free !== true) throw new Error(`price rule "${p}" has a free flag that is not true or false`);
+      const named = (v: unknown) => v !== undefined && v !== null;
+      if (named(priceUsdc) || named(citationMultiplier)) {
+        throw new Error(`price rule "${p}" is free and also names a price — a free rule carries no price`);
+      }
+      rule.free = true;
+      seen.add(key);
+      out.push(rule);
+      continue;
+    }
+
     if (priceUsdc !== undefined && priceUsdc !== null) {
       if (typeof priceUsdc !== "number" || !Number.isFinite(priceUsdc)) {
         throw new Error(`price rule "${p}" has a price that is not a number`);
@@ -190,7 +212,7 @@ export function normalizePriceRules(input: readonly unknown[]): PriceRule[] {
       // path refuses, which is worse than refusing it here where there is somewhere to say why.
       if (priceUsdc < USDC_FLOOR) {
         throw new Error(
-          `price rule "${p}" is priced below ${USDC_FLOOR} USDC, which cannot settle — to make a section free use its exclude list, not a rule`,
+          `price rule "${p}" is priced below ${USDC_FLOOR} USDC, which cannot settle — to make a section free, mark the rule free`,
         );
       }
       rule.priceUsdc = priceUsdc;
@@ -208,13 +230,16 @@ export function normalizePriceRules(input: readonly unknown[]): PriceRule[] {
       rule.citationMultiplier = citationMultiplier;
     }
 
-    // A rule that overrides neither field is a row a publisher will read as doing something.
-    if (rule.priceUsdc === undefined && rule.citationMultiplier === undefined) {
-      throw new Error(`price rule "${p}" sets neither a price nor a citation multiplier — it would change nothing`);
-    }
-
     seen.add(key);
     out.push(rule);
+  }
+
+  // A rule that overrides neither field charges the site price. That says something only where a
+  // free rule could otherwise reach the path ("free /news, but /news/analysis is charged"); in a list
+  // with no free rule it is a row a publisher will read as doing something when it does nothing.
+  if (!out.some((r) => r.free)) {
+    const idle = out.find((r) => r.priceUsdc === undefined && r.citationMultiplier === undefined);
+    if (idle) throw new Error(`price rule "${idle.pattern}" sets neither a price, a citation multiplier nor free — it would change nothing`);
   }
 
   // Agent rules first, then most specific first. `sort` is stable in every runtime we target
@@ -243,10 +268,102 @@ export function resolvePriceRule(
 ): PriceRule | undefined {
   if (!rules || rules.length === 0 || target === undefined) return undefined;
   const agent = verifiedAgent?.toLowerCase();
+  const t = normalizeMatchTarget(target);
+  // A free rule is matched on the path alone. Free is the one outcome that costs the caller nothing,
+  // so a match the caller could reach by writing a query (`/premium/x?ref=free` against a free
+  // `/*free`) would let any agent read a priced page free.
+  const q = t.indexOf("?");
+  const path = q === -1 ? t : t.slice(0, q);
+  let won: PriceRule | undefined;
   for (const rule of rules) {
     // An agent rule is invisible to every caller but the verified agent it names.
     if (rule.agent !== undefined && rule.agent !== agent) continue;
-    if (matchesPublisherPattern(rule.pattern, target)) return rule;
+    if (matchesPublisherPattern(rule.pattern, rule.free ? path : t)) {
+      won = rule;
+      break;
+    }
+  }
+  return won?.free ? freeUnderEverySpelling(rules, agent, path, won) : won;
+}
+
+/**
+ * Free only when the free rule still wins under every spelling an origin may serve as the same page.
+ *
+ * The gate forwards the path as written, and origins disagree about which spellings are one page:
+ * nginx decodes `%2F`, servlet containers drop `;params`, IIS ignores case, Express answers a
+ * trailing slash. A spelling that falls out of a priced rule into a free one would read the priced
+ * page for nothing: `/premium%2Fx` under a free `/*` is the `/premium/*` page on nginx. The check
+ * costs nothing on a priced read: it runs only after a free rule has won.
+ *
+ * A trailing slash is weighed more gently: `/news` under a free `/news/` legitimately falls to the
+ * site price, so dropping the slash may find no rule, but it may never find a priced one.
+ */
+function freeUnderEverySpelling(
+  rules: readonly PriceRule[],
+  agent: string | undefined,
+  path: string,
+  free: PriceRule,
+): PriceRule | undefined {
+  const page = canonicalPath(path);
+  const bare = page.length > 1 && page.endsWith("/") ? page.slice(0, -1) : page;
+  for (const [spelling, fold, mayMiss] of [
+    [page, false, false],
+    [page, true, false],
+    [bare, false, true],
+    [bare, true, true],
+  ] as const) {
+    if (spelling === path && !fold) continue;
+    const r = firstRule(rules, agent, fold ? spelling.toLowerCase() : spelling, fold);
+    if (r?.free) continue;
+    if (r === undefined && mayMiss) continue;
+    return r;
+  }
+  return free;
+}
+
+/** The first path rule a path meets, optionally with case ignored on both sides. */
+function firstRule(rules: readonly PriceRule[], agent: string | undefined, path: string, fold: boolean): PriceRule | undefined {
+  for (const rule of rules) {
+    if (rule.agent !== undefined && rule.agent !== agent) continue;
+    if (matchesPublisherPattern(fold ? rule.pattern.toLowerCase() : rule.pattern, path)) return rule;
   }
   return undefined;
+}
+
+/**
+ * The page an origin is most likely to serve for `path`: `%2F`, `%3B` and `%2E` decoded, `;params`
+ * dropped from each segment, empty segments collapsed and `.` and `..` resolved. A trailing slash
+ * is kept; the caller weighs it on its own.
+ */
+function canonicalPath(path: string): string {
+  const decoded = path.replace(/%2[Ff]/g, "/").replace(/%3[Bb]/g, ";").replace(/%2[Ee]/g, ".");
+  const out: string[] = [];
+  for (const part of decoded.split("/")) {
+    const seg = part.split(";")[0] ?? "";
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") out.pop();
+    else out.push(seg);
+  }
+  const trailing = decoded.endsWith("/") && out.length > 0;
+  return `/${out.join("/")}${trailing ? "/" : ""}`;
+}
+
+/** RFC 3986 §2.3: these never need escaping, so `%61` and `a` are the same path to any origin. */
+const UNRESERVED_ESCAPE = /%(?:4[1-9A-Fa-f]|5[0-9Aa]|6[1-9A-Fa-f]|7[0-9Aa]|3[0-9]|2[DdEe]|5[Ff]|7[Ee])/g;
+
+/**
+ * The target a rule is matched against: repeated slashes in the path collapsed to one, and
+ * percent-escapes of unreserved characters decoded, before the query.
+ *
+ * Rules nest (a priced `/news/analysis` inside a free `/news`), so a path an origin serves as the
+ * priced page must never be spellable as one only the free rule matches. `/news//analysis/x` and
+ * `/news/%61nalysis/x` reach the same page on most origins; unnormalised, both slipped past the priced
+ * rule and read free. Reserved escapes (`%2F`, `%3F`) are left alone: decoding them changes the path.
+ */
+export function normalizeMatchTarget(target: string): string {
+  const q = target.indexOf("?");
+  const path = q === -1 ? target : target.slice(0, q);
+  const rest = q === -1 ? "" : target.slice(q);
+  const clean = path.replace(UNRESERVED_ESCAPE, (e) => String.fromCharCode(parseInt(e.slice(1), 16))).replace(/\/{2,}/g, "/");
+  return clean + rest;
 }

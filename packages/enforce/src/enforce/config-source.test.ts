@@ -264,6 +264,18 @@ test("the licence server travels to the runtime when it is a URL a client may se
   assert.equal(await load(42), undefined);
 });
 
+test("the public price rules travel normalised, and a list that does not normalise is dropped whole", async () => {
+  const load = async (priceRules: unknown) => {
+    const { fetchImpl } = planeReturning({ ...DOC, enforcement: { ...DOC.enforcement, priceRules } });
+    return (await httpPublisherConfigSource("http://cloud/_naulon/enforce-config", "nln_live_k", { fetchImpl }).load({ resource: RESOURCE }))
+      ?.enforcement.priceRules;
+  };
+  const rules = await load([{ pattern: "/news", free: true }, { pattern: "/news/analysis", priceUsdc: 0.02 }]);
+  assert.deepEqual(rules?.map((r) => r.pattern), ["/news/analysis", "/news"], "most specific first, as resolve expects");
+  assert.equal(await load([{ pattern: "news", free: true }]), undefined, "a pattern that is not a path");
+  assert.equal(await load("free"), undefined);
+});
+
 test("fleetAgent survives only as a bare host, because it names whose signature waives the toll", async () => {
   const load = async (fleetAgent: unknown) => {
     const { fetchImpl } = planeReturning({ ...DOC, enforcement: { ...DOC.enforcement, fleetAgent } });

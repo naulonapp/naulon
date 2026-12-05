@@ -25,7 +25,7 @@
  *   - **Any secret.** The document is derived from the tenant record by the control
  *     plane and carries only what a 402 already tells the world anyway.
  */
-import { externalUrl, getConfig, rslResponseHeaders } from "@naulon/shared";
+import { externalUrl, getConfig, normalizePriceRules, rslResponseHeaders } from "@naulon/shared";
 import type { CrawlerPolicy, PublisherConfig } from "@naulon/shared";
 import type { X402Manifest } from "../discoverability.ts";
 import { licenceServerUrlOk } from "@naulon/sdk/rsl";
@@ -49,6 +49,7 @@ export type PublisherEnforcementConfig = Partial<
     | "identityMode"
     | "tollMode"
     | "termsPolicy"
+    | "priceRules"
     | "licenceServer"
     | "fleetAgent"
     | "fleetPublisher"
@@ -194,6 +195,15 @@ function defined<T extends object>(o: T): T {
  * a `PublisherConfig` is how a future `originAuthSecret` — or anything else that must never
  * leave the fleet — would end up inside a publisher's request handler by accident.
  */
+function priceRulesOf(raw: unknown): PublisherEnforcementConfig["priceRules"] {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  try {
+    return normalizePriceRules(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 function narrow(body: unknown): PublisherConfigDocument | null {
   if (typeof body !== "object" || body === null) return null;
   const raw = (body as { enforcement?: unknown }).enforcement;
@@ -218,6 +228,9 @@ function narrow(body: unknown): PublisherConfigDocument | null {
       termsPolicy: (typeof e["termsPolicy"] === "object" && e["termsPolicy"] !== null
         ? e["termsPolicy"]
         : undefined) as PublisherEnforcementConfig["termsPolicy"],
+      // Read only to name why a read was free; the hosted quote still sets every price. A list that
+      // does not normalise is dropped whole, so a runtime never guesses at a rule.
+      priceRules: priceRulesOf(e["priceRules"]),
       // Where a presented licence is checked. Only a URL a licence token may be sent to survives:
       // a plain-http licence server on a real host would leak every token on the wire.
       licenceServer:

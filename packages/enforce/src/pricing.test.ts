@@ -303,3 +303,30 @@ test("observing never overrides a 404: an article the credits source refuses sta
   const q = await quote(publisher({ credits: delegatedOnly, tollMode: "observe" }), "not-an-article", "read");
   assert.equal(q, undefined);
 });
+
+test("a free rule is a free read: no quote, and the credits source is never asked", async () => {
+  let asked = 0;
+  const counting: CreditsResolver = { async resolve(slug) { asked++; return oneArticle.resolve(slug); } };
+  const p = publisher({ credits: counting, priceRules: [{ pattern: "/essays/drafts", free: true }] });
+  assert.equal(await quote(p, "on-passage", "read", "/essays/drafts/on-passage"), undefined);
+  assert.equal(asked, 0);
+});
+
+test("a priced rule inside a free one still charges, at its own price", async () => {
+  const p = publisher({
+    priceRules: [
+      { pattern: "/essays/drafts/on-passage", priceUsdc: 0.02 },
+      { pattern: "/essays/drafts", free: true },
+    ],
+  });
+  const q = await quote(p, "on-passage", "read", "/essays/drafts/on-passage");
+  assert.ok(q);
+  assert.equal(q.price, 0.02);
+});
+
+test("tollPrice of a free path is zero for both kinds, never the site price", () => {
+  const p = publisher({ priceRules: [{ pattern: "/essays/drafts", free: true }] });
+  assert.equal(tollPrice(p, "read", "/essays/drafts/x"), 0);
+  assert.equal(tollPrice(p, "citation", "/essays/drafts/x"), 0);
+  assert.equal(tollPrice(p, "read", "/essays/x"), 0.001);
+});

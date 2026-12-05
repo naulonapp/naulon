@@ -44,6 +44,25 @@ test("agent, no payment → payment-required (402 legs+header)", async () => {
   if (d.kind === "payment-required") assert.ok(d.header.length > 0 && d.legs.length >= 1);
 });
 
+test("agent on a path the site made free → free, because a rule, and nothing is quoted", async () => {
+  let quoted = 0;
+  const publisher = { ...basePublisher, priceRules: [{ pattern: "/essays/premium" }, { pattern: "/essays", free: true }] };
+  const free = new Request("http://h/essays/x", { headers: { "user-agent": "GPTBot/1.0" } });
+  const d = await decide({ raw: free, host: "h", path: "/essays/x", publisher, now: 1, quote: async () => { quoted++; return quoteOf(); } });
+  assert.equal(d.kind, "free");
+  if (d.kind === "free") {
+    assert.equal(d.because, "rule");
+    assert.match(d.verdict, /rule \/essays\)$/);
+  }
+  assert.equal(quoted, 0, "a free page is never priced");
+  // The priced rule inside the free one still charges, and a query cannot reach the free rule.
+  for (const url of ["http://h/essays/premium/y", "http://h/essays/premium/y?ref=/essays"]) {
+    const priced = new Request(url, { headers: { "user-agent": "GPTBot/1.0" } });
+    const p = await decide({ raw: priced, host: "h", path: new URL(url).pathname, publisher, now: 1, quote: quoteOf });
+    assert.equal(p.kind, "payment-required", url);
+  }
+});
+
 test("agent + payment-signature → payment-presented (caller settles)", async () => {
   const req = new Request("http://h/essays/x", {
     headers: { "user-agent": "GPTBot/1.0", [PAYMENT_SIGNATURE_HEADER]: "eyJ0ZXN0Ijp0cnVlfQ==" },

@@ -502,6 +502,20 @@ test("a free carve-out carries no priced licence, so the card renders it as free
   assert.ok(legal.licenses.every((l) => l.payment!.amountUsdc === undefined));
 });
 
+test("a free rule is published with the free licence, and a priced rule inside it keeps its price", () => {
+  const blocks = rslContentBlocks({
+    ...BASE,
+    gateScope: { mode: "site", excludePrefixes: [] },
+    priceUsdc: 0.01,
+    priceRules: [{ pattern: "/archive/best", priceUsdc: 0.05 }, { pattern: "/archive", free: true }],
+  } satisfies RslTenantTerms);
+  const archive = blocks.find((b) => b.pattern === "/archive");
+  assert.ok(archive, "the free rule is a scope of its own");
+  assert.ok(archive.licenses.every((l) => l.payment!.type === "free"));
+  const best = blocks.find((b) => b.pattern === "/archive/best");
+  assert.ok(best?.licenses.some((l) => l.payment!.amountUsdc === 0.05));
+});
+
 // --- what a publisher DECLARED (0220) ----------------------------------------------------------
 
 test("a prohibited term renders as prohibits, never as an omission", () => {

@@ -20,6 +20,8 @@ const priceRuleSchema = z
     citationMultiplier: z.number().positive().optional(),
     /** A Web Bot Auth directory host the rule is bound to, lowercased. */
     agent: z.string().min(1).optional(),
+    /** The paths the rule matches read free (`PriceRule.free`). */
+    free: z.literal(true).optional(),
   })
   .strict();
 
