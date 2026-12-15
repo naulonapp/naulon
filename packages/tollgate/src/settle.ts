@@ -301,9 +301,11 @@ function attribute(args: Omit<SettleArgs, "payment">, basis: Basis): { event: At
 
   // Mint the receipt from the IN-MEMORY event, before persisting — a ledger hiccup must never cost
   // the reader its licence. A settled read with no real payer gets none (a zero-address bearer token
-  // would be unscoped); an account read is scoped by its subject instead.
+  // would be unscoped); an account read is scoped by its subject instead. Under holder-of-key
+  // licensing an account read gets none either: it has no wallet to bind, and the re-read check asks
+  // for proof only from a licence that names one, so an unbound licence would re-read as a bearer token.
   const subject = basis.subject ?? licence?.subject;
-  const scoped = payerResolved !== ZERO_ADDRESS || (!basis.settled && subject !== undefined);
+  const scoped = payerResolved !== ZERO_ADDRESS || (!basis.settled && subject !== undefined && !cfg.LICENSE_POP);
   let licenseJws: string | undefined;
   if (licensing && scoped) {
     licenseJws = mintLicense(

@@ -13,7 +13,8 @@
  * An authority that keeps its own accounts can instead answer `account`: it has already
  * charged the read to an account it holds, so the gate settles nothing on chain. The gate
  * serves the read, records it at the authority's amount with no settlement reference,
- * mints the licence to the account, and reports `served` (or `unpaid` when the origin
+ * mints the licence to the account (none under holder-of-key licensing, which an account
+ * has no wallet to satisfy), and reports `served` (or `unpaid` when the origin
  * could not serve, so the authority can put the charge back).
  */
 
