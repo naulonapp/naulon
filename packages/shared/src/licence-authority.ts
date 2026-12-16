@@ -9,6 +9,13 @@
  * returns an x402 payment for exactly those legs. The gate then settles that
  * payment through the same path a buyer-signed payment takes, and reports the
  * outcome back so the authority can release or keep what it reserved.
+ *
+ * An authority that keeps its own accounts can instead answer `account`: it has already
+ * charged the read to an account it holds, so the gate settles nothing on chain. The gate
+ * serves the read, records it at the authority's amount with no settlement reference,
+ * mints the licence to the account (none under holder-of-key licensing, which an account
+ * has no wallet to satisfy), and reports `served` (or `unpaid` when the origin
+ * could not serve, so the authority can put the charge back).
  */
 
 import type { TollKind } from "./types.ts";
@@ -32,7 +39,8 @@ export type LicenceWitness = "gate" | "crawler-signed";
 
 /** Stamped on a record charged under a standing authorization rather than signed at request time. */
 export interface EventMandate {
-  kind: "olp";
+  /** `olp`: paid by a payment the authority signed. `account`: charged to an account the authority keeps. */
+  kind: "olp" | "account";
   tokenId: string;
   witness: LicenceWitness;
 }
@@ -68,14 +76,23 @@ export interface LicenceAuthorizeRequest {
 export type LicenceVerdict =
   | { ok: true; kind: "charge"; payment: string; grantId: string; mandate: EventMandate }
   | { ok: true; kind: "held"; mandate: EventMandate }
+  /**
+   * Already charged to an account the authority keeps. `amountMicro` is what the record states the
+   * read cost, in integer micro-USDC; `subject` is the account handle the licence is minted to,
+   * never an email or a name. `grantId` must be a UUID: it becomes the recorded event's id and so
+   * the licence's `jti`, one id the authority's own ledger and the gate's record share.
+   */
+  | { ok: true; kind: "account"; grantId: string; mandate: EventMandate; amountMicro: number; subject: string }
   | { ok: false; status: 401 | 402 | 403 | 503; error: string; description?: string };
 
 /**
  * How a charge ended. `unpaid` means no money moved (refused at verify, or the
  * origin could not serve before the settle); `ambiguous` means it may have.
+ * `served` closes an `account` verdict: the read was delivered and recorded.
  */
 export type LicenceReport =
   | { grantId: string; outcome: "settled"; licenseJws?: string; eventId: string }
+  | { grantId: string; outcome: "served"; licenseJws?: string; eventId: string }
   | { grantId: string; outcome: "unpaid" }
   | { grantId: string; outcome: "ambiguous" };
 

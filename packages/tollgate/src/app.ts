@@ -83,7 +83,7 @@ import { observe } from "./observationLog.ts";
 import { enforceApiForGate } from "./enforce-api/gate.ts";
 import { clientKeyOf, rateLimit } from "./rateLimit.ts";
 import { admitIngress, EDGE_AUTH_HEADER, edgeSecretDigest, lastForwardedElement, isIngressHost, namedSiteOf, privateToIngress, siteHostOf, type IngressAdmission, type IngressOptions } from "./ingress.ts";
-import { DEFAULT_TOLL_TERMS, settleAndAttribute } from "./settle.ts";
+import { DEFAULT_TOLL_TERMS, recordAccountRead, settleAndAttribute } from "./settle.ts";
 import { deliverForAgent, varyOnAccept, type Delivered } from "./deliver.ts";
 import { stampGateCacheHeaders } from "./cacheHeaders.ts";
 import { throughContentExit } from "./contentExit.ts";
@@ -115,7 +115,7 @@ export { outstandingLegMicro, legPayer } from "./pendingLegs.ts";
 export { decide, LICENSE_HEADER } from "@naulon/enforce";
 export { licensing, type Licensing } from "./licensing.ts";
 export type { Decision, DecideInput, DecideObs } from "@naulon/enforce";
-export { settleAndAttribute, type SettleResult, type SettleArgs } from "./settle.ts";
+export { recordAccountRead, settleAndAttribute, type SettleResult, type SettleArgs } from "./settle.ts";
 export { canonicalResource } from "./resource.ts";
 // The ingress host rules, for an embedder serving its own routes on the ingress host.
 export { isIngressHost, siteHostOf } from "./ingress.ts";
@@ -1162,12 +1162,15 @@ export function createApp(
     };
 
     // The paid tail, shared by a buyer-signed payment and one a licence authority returned. `extra`
-    // is empty for the former, which keeps that path byte-identical to what it was.
+    // is empty for the former, which keeps that path byte-identical to what it was. A charge is an
+    // x402 payment to settle, or a read the authority already charged to an account it keeps, which
+    // settles nothing and is only recorded.
     type Priced = Extract<Decision, { kind: "payment-presented" | "licence-presented" }>;
-    type SettleOutcome = "settled" | "unpaid" | "ambiguous";
+    type Charge = { kind: "x402"; payment: string } | { kind: "account"; amountMicro: number; subject: string; eventId: string };
+    type SettleOutcome = "settled" | "served" | "unpaid" | "ambiguous";
     const settleAndServe = async (
       p: Priced,
-      payment: string,
+      charge: Charge,
       extra: {
         mandate?: EventMandate;
         onOutcome?: (o: SettleOutcome, s?: { licenseJws?: string; eventId?: string }) => Promise<void>;
@@ -1287,9 +1290,46 @@ export function createApp(
         }
       }
 
+      // An account read: the bytes are in hand and the authority already charged the account, so
+      // record it and serve. Nothing settled, so no payment response and no `crawler-charged`.
+      if (charge.kind === "account") {
+        const recorded = await reportingThrow("unpaid", () =>
+          recordAccountRead({
+            legs: p.legs,
+            quote: p.quote,
+            publisher,
+            host,
+            ...(viaIngress ? { servedVia: "ingress" as const } : {}),
+            now,
+            resource: canonicalResource(host, new URL(raw.url).pathname),
+            ...(contentSha256 ? { contentSha256 } : {}),
+            ...(extra.mandate ? { mandate: extra.mandate } : {}),
+            amountMicro: charge.amountMicro,
+            subject: charge.subject,
+            eventId: charge.eventId,
+          }),
+        );
+        await outcome("served", {
+          ...(recorded.licenseJws ? { licenseJws: recorded.licenseJws } : {}),
+          ...(recorded.eventId ? { eventId: recorded.eventId } : {}),
+        });
+        emitObs(p.obs, "paid", {
+          kind: p.quote.kind,
+          price: usdc(charge.amountMicro / 1_000_000),
+          ...(delivery ? { delivery } : {}),
+          ...(recorded.eventId ? { licenseJti: recorded.eventId } : {}),
+        });
+        const served =
+          prefetched ??
+          (await proxyToOrigin(raw, path, clientIp, publisher.originUrl, publisher.originAuthSecret, publisher.id, onUpstreamOutcome, proxySigning));
+        if (recorded.licenseJws) served.headers.set(LICENSE_HEADER, recorded.licenseJws);
+        served.headers.set("X-Naulon-Verdict", headerSafe(`agent paid on account (${p.obs.classifyReason})`));
+        return stampGateCacheHeaders(served, { noStore: true });
+      }
+
       // The settlement tail — the exact same code path the hosted /verify runs.
       const settled = await reportingThrow("ambiguous", () => settleAndAttribute({
-        payment: payment,
+        payment: charge.payment,
         legs: p.legs,
         quote: p.quote,
         publisher,
@@ -1445,12 +1485,16 @@ export function createApp(
       }
       if (verdict.kind === "held") return serveReread(p.obs, p.tollKind, "agent reread (licence)");
       const { grantId } = verdict;
-      return settleAndServe(p, verdict.payment, {
+      const charge: Charge =
+        verdict.kind === "account"
+          ? { kind: "account", amountMicro: verdict.amountMicro, subject: verdict.subject, eventId: grantId }
+          : { kind: "x402", payment: verdict.payment };
+      return settleAndServe(p, charge, {
         mandate: verdict.mandate,
         onOutcome: (o, st) =>
           authority.report(
-            o === "settled"
-              ? { grantId, outcome: "settled", eventId: st?.eventId ?? "", ...(st?.licenseJws ? { licenseJws: st.licenseJws } : {}) }
+            o === "settled" || o === "served"
+              ? { grantId, outcome: o, eventId: st?.eventId ?? "", ...(st?.licenseJws ? { licenseJws: st.licenseJws } : {}) }
               : { grantId, outcome: o },
           ),
       });
@@ -1573,7 +1617,7 @@ export function createApp(
           res.headers.set("X-Naulon-Verdict", headerSafe("observed (payment not taken)"));
           return stampGateCacheHeaders(res, { noStore: true });
         }
-        return settleAndServe(d, d.payment, {});
+        return settleAndServe(d, { kind: "x402", payment: d.payment }, {});
       }
     }
   };

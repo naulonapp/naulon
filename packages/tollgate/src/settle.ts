@@ -26,7 +26,9 @@ import {
   type ForgoneLeg,
   type LicenceFacts,
   type LicenseTerm,
+  type PaymentEvidence,
   type PublisherConfig,
+  type Usdc,
 } from "@naulon/shared";
 import type { Quote, SettlementLegReq } from "@naulon/enforce";
 import { licensing } from "./licensing.ts";
@@ -159,106 +161,20 @@ export async function settleAndAttribute(args: SettleArgs): Promise<SettleResult
   // buyer a fresh offer for a read they already paid for. A throw here keeps the payment and the
   // receipt and drops only what failed to build (the licence and the ledger row), loudly.
   try {
-    // Paid. Resolve the chain this settled on from the author leg the 402 advertised
-    // (per-tenant), falling back to the fleet default — so the license + the earnings
-    // settlement both name the chain the money actually moved on, not a global.
-    const settleNet = networkByCaip2(legs[0]?.requirements.network ?? "") ?? activeNetwork();
-    const licenseNetwork = {
-      chainId: settleNet.chainId,
-      usdc: settleNet.usdc,
-      gateway: settleNet.gatewayWallet,
-    };
-
     // What this buyer was asked for and never authorized, carried through PER LEG. Summing it here
     // is what made a co-author's unpaid cut report as naulon's own uncollected fee: the settle layer
     // knows the roles and the payees, and a total throws both away. The layer that owns the ledger
     // row records what happened; deciding what each leg MEANS belongs to whoever reads it.
     const forgoneLegs = result.forgoneLegs ?? [];
-
-    // Build the attributed event (full recursive split).
     const payerResolved = /^0x[0-9a-fA-F]{40}$/.test(result.payer ?? "") ? result.payer! : ZERO_ADDRESS;
-    const event: AttributedEvent = {
-      // Full UUID — this is also the license `jti`. A sliced/derived id risks a
-      // collision that would make the supabase ignore-duplicates path silently drop
-      // a second paid event and make /licenses/:jti return the wrong one.
-      id: randomUUID(),
-      // Attribute the event to the resolved publisher (the default resolver's id is
-      // "default"). A single optional tag; the single-tenant drain never reads it.
-      publisherId: publisher.id,
-      // The host that was tolled. A publisher can serve many; without this the ledger can only say
-      // the PUBLISHER earned recently, never which of its domains did.
-      host,
-      ...(servedVia ? { servedVia } : {}),
-      slug: q.slug,
-      kind: q.kind,
+    const { event, licenseJws } = attribute(args, {
       amount: usdc(q.price),
-      payees: q.payees,
-      payerAddress: walletAddress(payerResolved),
+      payerResolved,
       settlementRef: result.settlementRef ?? "unknown",
-      // Stamp the settle chain so a later drain re-sends on the same chain (survives
-      // a multi-network fleet). Absent on pre-per-tenant events ⇒ activeNetwork().
-      chainId: settleNet.chainId,
-      // Book what a stock x402 payer left uncollected. Spread so the key is ABSENT on every normal
-      // settle — the overwhelmingly common case — keeping the ledger row byte-identical to what it
-      // was, rather than adding an empty array to millions of rows to describe nothing happening.
-      ...(forgoneLegs.length > 0 ? { forgoneLegs } : {}),
-      // What a SALE bought. Spread so a toll's row is byte-identical to what it was before sales
-      // existed. It has to be on the ROW, not only in the token minted three lines below: the
-      // permanent citation record is minted from the STORED event by `/licenses/:jti/record`, long
-      // after this function's `licence` argument is gone, so anything absent here can never appear
-      // in the object a stranger verifies.
-      ...(licence ? { licence } : {}),
-      // The facts a stranger checks the permanent record against. Each is spread so a row that
-      // cannot state one leaves it absent rather than empty, and all of them have to be on the ROW
-      // for the same reason `licence` does: the record is minted from the stored event.
-      ...(q.title ? { title: q.title } : {}),
-      ...(resource ? { resource } : {}),
-      ...(contentSha256 ? { contentSha256 } : {}),
-      ...(publisher.termsDocument ? { termsDocument: publisher.termsDocument } : {}),
+      settled: true,
+      forgoneLegs,
       ...(result.evidence ? { evidence: result.evidence } : {}),
-      ...(args.mandate ? { mandate: args.mandate } : {}),
-      at: now,
-    };
-
-    // Mint the receipt from the IN-MEMORY event, before persisting — money has
-    // already moved, so a ledger hiccup must never cost the agent its license or turn
-    // a paid request into a 402. Skip minting only when we couldn't resolve a real
-    // payer (a zero-address bearer token would be unscoped).
-    let licenseJws: string | undefined;
-    if (licensing && payerResolved !== ZERO_ADDRESS) {
-      licenseJws = mintLicense(
-        {
-          event,
-          issuer: publisher.licenseIdentity,
-          audience: publisher.licenseIdentity,
-          ttlSeconds: cfg.LICENSE_TTL_SECONDS,
-          payeesMode: cfg.LICENSE_PAYEES_MODE,
-          tieBreak: cfg.PRIMARY_PAYEE_TIEBREAK,
-          title: q.title,
-          network: licenseNetwork,
-          // Holder-of-key: bind to the (already non-zero) payer wallet so re-reads
-          // need a proof-of-possession. Off → a v1 bearer license, demo unchanged.
-          popBindAddress: cfg.LICENSE_POP ? payerResolved : undefined,
-          // `scope`, `period` and `subject` stay ABSENT on a toll — a toll is one payment for one
-          // slug, and `mintLicense` reads absent as exactly that.
-          ...(licence?.scope ? { scope: licence.scope } : {}),
-          // `terms` does NOT stay absent any more, and that is a deliberate break with the
-          // byte-parity the three below still keep.
-          //
-          // A toll was the one purchase that stated nothing about what it bought: the sale path
-          // populated the W6 vocabulary and the toll path — the common case, the one the rail runs
-          // on — carried none of it. A buyer therefore received bytes, a jti, and no machine-readable
-          // statement of rights, so every agent holding a paid read had to guess, and guessed the
-          // most restrictive thing available. `ai-input` is not a new grant; it is the name of what
-          // a citation toll has always sold, finally written down where the buyer can read it.
-          terms: licence?.terms ?? DEFAULT_TOLL_TERMS,
-          ...(licence?.period ? { period: licence.period } : {}),
-          ...(licence?.subject ? { subject: licence.subject } : {}),
-        },
-        licensing.key,
-        now,
-      );
-    }
+    });
 
     // Persist best-effort. A failure here is logged, never surfaced to the agent
     // (it already paid and holds a valid receipt).
@@ -303,5 +219,159 @@ export async function settleAndAttribute(args: SettleArgs): Promise<SettleResult
       responseHeader: result.responseHeader,
       ...(result.forgoneLegs && result.forgoneLegs.length > 0 ? { forgoneLegs: result.forgoneLegs } : {}),
     };
+  }
+}
+
+/** What the row stands on: the settlement that paid it, or none for a read charged to an account. */
+interface Basis {
+  amount: Usdc;
+  /** A real 0x… payer, or the zero address when none resolved (an account read has none). */
+  payerResolved: string;
+  settlementRef: string;
+  /** True when money moved on chain: the row names the chain and the licence may bind the payer. */
+  settled: boolean;
+  forgoneLegs: ForgoneLeg[];
+  evidence?: PaymentEvidence;
+  /** The licence subject when it is not the payer wallet. */
+  subject?: string;
+  /** The event id (and so the licence jti) when the caller already holds one; otherwise a fresh UUID. */
+  id?: string;
+}
+
+/**
+ * Build the attributed event and mint its licence, the half both a settled read and an account read
+ * share. Throws only on a programming error; callers keep what they already delivered.
+ */
+function attribute(args: Omit<SettleArgs, "payment">, basis: Basis): { event: AttributedEvent; licenseJws?: string } {
+  const { legs, quote: q, publisher, host, servedVia, now, licence, resource, contentSha256 } = args;
+  const { payerResolved, forgoneLegs } = basis;
+  // Resolve the chain from the author leg the 402 advertised (per-tenant), falling back to the
+  // fleet default, so the licence and the earnings settlement both name the chain the publisher is
+  // paid on, not a global.
+  const settleNet = networkByCaip2(legs[0]?.requirements.network ?? "") ?? activeNetwork();
+  const licenseNetwork = {
+    chainId: settleNet.chainId,
+    usdc: settleNet.usdc,
+    gateway: settleNet.gatewayWallet,
+  };
+
+  const event: AttributedEvent = {
+    // Full UUID — this is also the license `jti`. A sliced/derived id risks a
+    // collision that would make the supabase ignore-duplicates path silently drop
+    // a second paid event and make /licenses/:jti return the wrong one.
+    id: basis.id ?? randomUUID(),
+    // Attribute the event to the resolved publisher (the default resolver's id is
+    // "default"). A single optional tag; the single-tenant drain never reads it.
+    publisherId: publisher.id,
+    // The host that was tolled. A publisher can serve many; without this the ledger can only say
+    // the PUBLISHER earned recently, never which of its domains did.
+    host,
+    ...(servedVia ? { servedVia } : {}),
+    slug: q.slug,
+    kind: q.kind,
+    amount: basis.amount,
+    payees: q.payees,
+    payerAddress: walletAddress(payerResolved),
+    settlementRef: basis.settlementRef,
+    // Stamp the settle chain so a later drain re-sends on the same chain (survives
+    // a multi-network fleet). Absent on pre-per-tenant events ⇒ activeNetwork(), and on a read
+    // charged to an account, which settled on no chain.
+    ...(basis.settled ? { chainId: settleNet.chainId } : {}),
+    // Book what a stock x402 payer left uncollected. Spread so the key is ABSENT on every normal
+    // settle — the overwhelmingly common case — keeping the ledger row byte-identical to what it
+    // was, rather than adding an empty array to millions of rows to describe nothing happening.
+    ...(forgoneLegs.length > 0 ? { forgoneLegs } : {}),
+    // What a SALE bought. Spread so a toll's row is byte-identical to what it was before sales
+    // existed. It has to be on the ROW, not only in the token minted below: the
+    // permanent citation record is minted from the STORED event by `/licenses/:jti/record`, long
+    // after this function's `licence` argument is gone, so anything absent here can never appear
+    // in the object a stranger verifies.
+    ...(licence ? { licence } : {}),
+    // The facts a stranger checks the permanent record against. Each is spread so a row that
+    // cannot state one leaves it absent rather than empty, and all of them have to be on the ROW
+    // for the same reason `licence` does: the record is minted from the stored event.
+    ...(q.title ? { title: q.title } : {}),
+    ...(resource ? { resource } : {}),
+    ...(contentSha256 ? { contentSha256 } : {}),
+    ...(publisher.termsDocument ? { termsDocument: publisher.termsDocument } : {}),
+    ...(basis.evidence ? { evidence: basis.evidence } : {}),
+    ...(args.mandate ? { mandate: args.mandate } : {}),
+    at: now,
+  };
+
+  // Mint the receipt from the IN-MEMORY event, before persisting — a ledger hiccup must never cost
+  // the reader its licence. A settled read with no real payer gets none (a zero-address bearer token
+  // would be unscoped); an account read is scoped by its subject instead. Under holder-of-key
+  // licensing an account read gets none either: it has no wallet to bind, and the re-read check asks
+  // for proof only from a licence that names one, so an unbound licence would re-read as a bearer token.
+  const subject = basis.subject ?? licence?.subject;
+  const scoped = payerResolved !== ZERO_ADDRESS || (!basis.settled && subject !== undefined && !cfg.LICENSE_POP);
+  let licenseJws: string | undefined;
+  if (licensing && scoped) {
+    licenseJws = mintLicense(
+      {
+        event,
+        issuer: publisher.licenseIdentity,
+        audience: publisher.licenseIdentity,
+        ttlSeconds: cfg.LICENSE_TTL_SECONDS,
+        payeesMode: cfg.LICENSE_PAYEES_MODE,
+        tieBreak: cfg.PRIMARY_PAYEE_TIEBREAK,
+        title: q.title,
+        network: licenseNetwork,
+        // Holder-of-key: bind to the (already non-zero) payer wallet so re-reads
+        // need a proof-of-possession. Off → a v1 bearer license, demo unchanged. An account read
+        // has no wallet to bind.
+        popBindAddress: cfg.LICENSE_POP && payerResolved !== ZERO_ADDRESS ? payerResolved : undefined,
+        // `scope`, `period` and `subject` stay ABSENT on a toll — a toll is one payment for one
+        // slug, and `mintLicense` reads absent as exactly that.
+        ...(licence?.scope ? { scope: licence.scope } : {}),
+        // `terms` does NOT stay absent any more, and that is a deliberate break with the
+        // byte-parity the three below still keep.
+        //
+        // A toll was the one purchase that stated nothing about what it bought: the sale path
+        // populated the W6 vocabulary and the toll path — the common case, the one the rail runs
+        // on — carried none of it. A buyer therefore received bytes, a jti, and no machine-readable
+        // statement of rights, so every agent holding a paid read had to guess, and guessed the
+        // most restrictive thing available. `ai-input` is not a new grant; it is the name of what
+        // a citation toll has always sold, finally written down where the buyer can read it.
+        terms: licence?.terms ?? DEFAULT_TOLL_TERMS,
+        ...(licence?.period ? { period: licence.period } : {}),
+        ...(subject ? { subject } : {}),
+      },
+      licensing.key,
+      now,
+    );
+  }
+  return { event, ...(licenseJws ? { licenseJws } : {}) };
+}
+
+/**
+ * Record a read the licence authority already charged to an account it keeps. `settleAndAttribute`
+ * without the on-chain half: the same event and licence, no settlement reference, no chain, and no
+ * settlement webhook, because nothing settled. The amount is the authority's, in integer micro-USDC.
+ *
+ * Never refuses: by the time this runs the bytes are in hand and the account is charged. A throw
+ * while building drops the licence and the row, loudly, and the read is still served.
+ */
+export async function recordAccountRead(
+  args: Omit<SettleArgs, "payment"> & { amountMicro: number; subject: string; eventId: string },
+): Promise<SettleResult> {
+  try {
+    const { event, licenseJws } = attribute(args, {
+      amount: usdc(args.amountMicro / 1_000_000),
+      payerResolved: ZERO_ADDRESS,
+      settlementRef: "",
+      settled: false,
+      forgoneLegs: [],
+      subject: args.subject,
+      id: args.eventId,
+    });
+    await record(event).catch((err: unknown) => {
+      console.error("[tollgate] ledger write failed for a read charged on account:", err);
+    });
+    return { ok: true, eventId: event.id, ...(licenseJws ? { licenseJws } : {}) };
+  } catch (err) {
+    console.error("[tollgate] attribution threw for a read charged on account; serving with no licence:", err);
+    return { ok: true };
   }
 }
