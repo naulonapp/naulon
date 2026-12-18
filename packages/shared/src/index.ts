@@ -4,6 +4,7 @@ export * from "./payment-response.ts";
 export * from "./publisher.ts";
 export * from "./config.ts";
 export * from "./attribution.ts";
+export * from "./lockfile.ts";
 export * from "./eventsink.ts";
 export * from "./observationsink.ts";
 export * from "./supabase.ts";

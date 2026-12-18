@@ -259,6 +259,7 @@ credits graph, on the same core with no code changed. The gate can also POST a s
 | [Crawler policy](./docs/crawler-policy.md) | Allow, charge or block per crawler, and verified bot identity |
 | [Buying](./docs/buying.md) | The Wayfarer agent and the MCP server |
 | [Citation licence](./docs/citation-license.md) | The licence an agent gets with a paid read, and how to verify it |
+| [Evidence lockfile](./docs/lockfile.md) | What each cited sentence stood on, pinned by hash, and how to verify it |
 | [Deploying on Vercel + Supabase](./DEPLOY.md) | The gate on serverless, in front of a live site |
 
 ## Security

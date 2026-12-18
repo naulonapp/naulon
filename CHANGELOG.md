@@ -20,7 +20,11 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## Unreleased
 
-No package changed.
+### Added
+- `@naulon/shared`: the evidence lockfile format, open under MIT. `LOCKFILE_FORMAT`, its types, `canonicalJson`,
+  `sealLockfile`, `lockfileAddress` and `verifyLockfile`, which runs on WebCrypto in Node and in a browser. The JSON
+  Schema ships as `@naulon/shared/lockfile.schema.json`, the spec is `docs/lockfile.md`, and
+  `examples/lockfile/lockfile.json` is a test vector with its address.
 
 ## v0.19.2
 

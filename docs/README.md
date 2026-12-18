@@ -47,6 +47,9 @@ You're on the paying side, running an agent that reads and cites tolled sources.
   (CLT) spec: a signed, independently verifiable receipt an agent keeps as
   provenance and re-presents for a free re-read. Claims, verifier rules, security
   invariants.
+- **[lockfile.md](./lockfile.md)**: the evidence lockfile: what each cited sentence of
+  a manuscript stood on, pinned by hash. Its shape, how its address is computed, how to
+  verify one, and a test vector.
 
 ---
 

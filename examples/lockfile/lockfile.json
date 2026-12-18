@@ -1,0 +1,64 @@
+{
+  "format": "naulon-lockfile/2",
+  "body_sha256": "c0598d33617bca212ab63ff5e711700ac6c5c9663a0ff8653c61d2745479b0f6",
+  "built": "2026-12-18T09:00:00.000Z",
+  "claims": [
+    {
+      "key": "c1",
+      "sentence": "In a model of cortical circuits, top-down beta rhythms support attention (Lee et al., 2013).",
+      "reference": "Lee, J. H., Whittington, M. A., & Kopell, N. J. (2013). Top-down beta rhythms support selective attention via interlaminar interaction: a model. PLoS Computational Biology, 9(8), e1003164.",
+      "work": "doi:10.1371/journal.pcbi.1003164",
+      "grade": "supports",
+      "reason": "The paper states it in its abstract.",
+      "passage": {
+        "sha256": "b97af00710219c375f4b032d6b2d41f8a9bb519bcf449ea7d18aab55bc9c91e3",
+        "paragraph": "b97af00710219c375f4b032d6b2d41f8a9bb519bcf449ea7d18aab55bc9c91e3",
+        "version": 1,
+        "section": "Abstract",
+        "text": "Top-down beta rhythms support selective attention through interaction between cortical layers.",
+        "quote": {
+          "start": 9,
+          "end": 49,
+          "sha256": "272696359392e49e384972953ae77a65572a3e4ac058f14c4468729280569edd",
+          "inText": {
+            "start": 9,
+            "end": 49
+          }
+        }
+      },
+      "text": {
+        "sha256": "0861acd3a1b516201f67733a03503209b788f44ac73218323b38234c9ad1083e",
+        "source": "https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1003164",
+        "licence": "cc-by",
+        "fetchedAt": "2026-12-18T08:59:00.000Z"
+      },
+      "judge": {
+        "version": "j2-4f1a2b"
+      }
+    },
+    {
+      "key": "c2",
+      "sentence": "Dropout prevents overfitting in large networks (Srivastava et al., 2014).",
+      "reference": "Srivastava, N., Hinton, G., Krizhevsky, A., Sutskever, I., & Salakhutdinov, R. (2014). Dropout: a simple way to prevent neural networks from overfitting. JMLR, 15, 1929-1958.",
+      "work": "doi:10.5555/2627435.2670313",
+      "grade": "partly",
+      "reason": "The paper shows it for the networks it tested, not for every large network.",
+      "passage": {
+        "sha256": "20f18c37ef181c7010ed666b8c12216521dba8427fb6d668d7959be0c7404caf",
+        "paragraph": "20f18c37ef181c7010ed666b8c12216521dba8427fb6d668d7959be0c7404caf",
+        "version": 1,
+        "section": "Introduction",
+        "text": null
+      },
+      "text": {
+        "sha256": "50bae30b3a0b9035b9c1bfa5b35cf7df432dbab4a8328f204346850b6debee9c",
+        "source": "https://jmlr.org/papers/v15/srivastava14a.html",
+        "licence": null,
+        "fetchedAt": "2026-12-18T08:59:30.000Z"
+      },
+      "judge": {
+        "version": "j2-4f1a2b"
+      }
+    }
+  ]
+}

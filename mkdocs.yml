@@ -59,4 +59,5 @@ nav:
       - Writing a crawl adapter: crawl-adapters.md
   - Protocol:
       - Citation License Token: citation-license.md
+      - Evidence lockfile: lockfile.md
       - Writing an in-app runtime: protocol/in-app.md

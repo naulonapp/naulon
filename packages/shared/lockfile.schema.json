@@ -1,0 +1,369 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://naulon.app/schemas/naulon-lockfile.json",
+  "title": "naulon evidence lockfile",
+  "description": "What each cited sentence of one manuscript version stood on. The address of a lockfile is the SHA-256 of its sealed canonical JSON: see docs/lockfile.md.",
+  "type": "object",
+  "required": [
+    "format",
+    "body_sha256",
+    "built",
+    "claims"
+  ],
+  "properties": {
+    "format": {
+      "enum": [
+        "naulon-lockfile/1",
+        "naulon-lockfile/2"
+      ]
+    },
+    "body_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "built": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/claim"
+      }
+    },
+    "growth": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/growth"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "claim": {
+      "type": "object",
+      "required": [
+        "key",
+        "sentence",
+        "reference",
+        "work",
+        "grade",
+        "reason",
+        "passage",
+        "text",
+        "judge"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "sentence": {
+          "type": "string"
+        },
+        "reference": {
+          "type": "string"
+        },
+        "work": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "grade": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "supports, partly, does_not_support, contradicts or cannot_assess in format 2. A verifier keeps an unknown word as written."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "passage": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/passage"
+            }
+          ]
+        },
+        "text": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/text"
+            }
+          ]
+        },
+        "judge": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "version"
+              ],
+              "properties": {
+                "version": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "model",
+                "prompt"
+              ],
+              "properties": {
+                "model": {
+                  "type": "string"
+                },
+                "prompt": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "description": "Format 1 only."
+            }
+          ]
+        },
+        "receipt": {
+          "$ref": "#/$defs/receipt"
+        },
+        "fix": {
+          "enum": [
+            "rewrite",
+            "figure"
+          ]
+        }
+      }
+    },
+    "passage": {
+      "type": "object",
+      "required": [
+        "sha256",
+        "paragraph",
+        "version",
+        "section"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "paragraph": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "section": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The passage's words, absent or null where the licence withholds them. Never part of the address."
+        },
+        "quote": {
+          "$ref": "#/$defs/quote"
+        }
+      }
+    },
+    "quote": {
+      "type": "object",
+      "required": [
+        "start",
+        "end",
+        "sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "inText": {
+          "type": "object",
+          "required": [
+            "start",
+            "end"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "norm": {
+          "type": "object",
+          "required": [
+            "sha256",
+            "words"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "words": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "text": {
+      "type": "object",
+      "required": [
+        "sha256",
+        "source",
+        "licence",
+        "fetchedAt"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "source": {
+          "type": "string"
+        },
+        "licence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fetchedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "required": [
+        "site",
+        "url",
+        "costMicro",
+        "authorMicro",
+        "settlement",
+        "license",
+        "provenance"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "site": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "costMicro": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "What the read cost, in integer micro-USDC."
+        },
+        "authorMicro": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "settlement": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "license": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provenance": {
+          "enum": [
+            "paid",
+            "unconfirmed",
+            "free",
+            "held",
+            "recorded"
+          ]
+        }
+      }
+    },
+    "growth": {
+      "type": "object",
+      "required": [
+        "n",
+        "day",
+        "words",
+        "body_sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "n": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "day": {
+          "type": "string",
+          "format": "date"
+        },
+        "words": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "body_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}
