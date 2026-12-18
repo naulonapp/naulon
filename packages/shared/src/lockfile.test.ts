@@ -42,6 +42,13 @@ test("a downloaded file names its own address, which never counts towards it, an
   assert.deepEqual([wrong.address.ok, wrong.named, wrong.ok], [true, false, false]);
 });
 
+test("words shown with no hash fail rather than reading as withheld", async () => {
+  const l = copy();
+  l.claims[0]!.passage!.sha256 = null;
+  const v = await verifyLockfile(await lockfileAddress(l), l);
+  assert.deepEqual([v.passages[0], v.ok], [false, false]);
+});
+
 test("withholding a passage's words leaves the address as it was", async () => {
   const l = copy();
   l.claims[0]!.passage!.text = null;

@@ -153,7 +153,8 @@ export interface LockfileVerdict {
 export async function verifyLockfile(address: string, l: Lockfile): Promise<LockfileVerdict> {
   const format = (LOCKFILE_FORMATS as readonly string[]).includes(l.format);
   const got = await lockfileAddress(l);
-  const passages = await Promise.all(l.claims.map(async (c) => (c.passage?.text != null && c.passage.sha256 ? (await sha256Hex(c.passage.text)) === c.passage.sha256 : null)));
+  // Words shown with no hash to hold them to fail: a passage is shown only under the hash that proves it.
+  const passages = await Promise.all(l.claims.map(async (c) => (c.passage?.text != null ? Boolean(c.passage.sha256) && (await sha256Hex(c.passage.text)) === c.passage.sha256 : null)));
   const quotes = await Promise.all(l.claims.map(async (c) => {
     const q = c.passage?.quote;
     const text = c.passage?.text;
