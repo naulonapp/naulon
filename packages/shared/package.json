@@ -44,10 +44,12 @@
     "./attribution": {
       "types": "./dist/attribution.d.ts",
       "import": "./dist/attribution.js"
-    }
+    },
+    "./lockfile.schema.json": "./lockfile.schema.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "lockfile.schema.json"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
