@@ -88,10 +88,13 @@ export interface Lockfile {
   built: string;
   claims: LockClaim[];
   growth?: LockGrowth[];
+  /** The address the file names for itself, as a downloaded lockfile carries it. Sealing drops it, so it never counts
+   *  towards the address it names. */
+  hash?: string;
 }
 
 /** A lockfile as its address covers it: every passage without its words. */
-export type SealedLockfile<L extends Lockfile = Lockfile> = Omit<L, "claims"> & {
+export type SealedLockfile<L extends Lockfile = Lockfile> = Omit<L, "claims" | "hash"> & {
   claims: Array<Omit<L["claims"][number], "passage"> & { passage: Omit<LockPassage, "text"> | null }>;
 };
 
@@ -105,10 +108,12 @@ export function canonicalJson(v: unknown): string {
   return JSON.stringify(v ?? null);
 }
 
-/** Drops each passage's words and keeps everything else, the passage's own hash included. */
+/** Drops the address the file names for itself and each passage's words, and keeps everything else, the passage's own
+ *  hash included. */
 export function sealLockfile<L extends Lockfile>(l: L): SealedLockfile<L> {
+  const { hash: _named, ...rest } = l;
   return {
-    ...l,
+    ...rest,
     claims: l.claims.map((c) => {
       if (!c.passage) return { ...c, passage: null };
       const { text: _words, ...rest } = c.passage;
@@ -130,6 +135,8 @@ export interface LockfileVerdict {
   /** Whether the format is one a verifier reads. */
   format: boolean;
   address: { expected: string; got: string; ok: boolean };
+  /** Null where the file names no address for itself, else whether the one it names is the one recomputed. */
+  named: boolean | null;
   /** Per claim: null where no words were shown, else whether the words match the passage's hash. */
   passages: Array<boolean | null>;
   /** Per claim: null where the quote cannot be checked from the lockfile alone, else whether its words match. */
@@ -139,8 +146,9 @@ export interface LockfileVerdict {
 }
 
 /**
- * Checks a lockfile against the address it was published under: the address from its sealed JSON, each shown
- * passage against its hash, and each quote that falls inside a shown passage against the quote's hash.
+ * Checks a lockfile against the address it was published under: the address from its sealed JSON, the address the file
+ * names for itself when it names one, each shown passage against its hash, and each quote that falls inside a shown
+ * passage against the quote's hash. A downloaded file is checked against its own: `verifyLockfile(file.hash, file)`.
  */
 export async function verifyLockfile(address: string, l: Lockfile): Promise<LockfileVerdict> {
   const format = (LOCKFILE_FORMATS as readonly string[]).includes(l.format);
@@ -154,6 +162,7 @@ export async function verifyLockfile(address: string, l: Lockfile): Promise<Lock
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > text.length || start > end) return false;
     return (await sha256Hex(text.slice(start, end))) === q.sha256;
   }));
-  const ok = format && got === address && passages.every((p) => p !== false) && quotes.every((q) => q !== false);
-  return { format, address: { expected: address, got, ok: got === address }, passages, quotes, ok };
+  const named = l.hash === undefined ? null : l.hash === got;
+  const ok = format && got === address && named !== false && passages.every((p) => p !== false) && quotes.every((q) => q !== false);
+  return { format, address: { expected: address, got, ok: got === address }, named, passages, quotes, ok };
 }

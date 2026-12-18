@@ -32,6 +32,16 @@ test("a verified lockfile checks its address, each shown passage and each quote 
   assert.deepEqual(v.quotes, [true, null]);
 });
 
+test("a downloaded file names its own address, which never counts towards it, and a wrong one fails", async () => {
+  const file = { ...copy(), hash: ADDRESS };
+  assert.equal(await lockfileAddress(file), ADDRESS);
+  const v = await verifyLockfile(file.hash, file);
+  assert.deepEqual([v.ok, v.named], [true, true]);
+  assert.equal((await verifyLockfile(ADDRESS, EXAMPLE)).named, null, "a file naming no address is not failed for it");
+  const wrong = await verifyLockfile(ADDRESS, { ...copy(), hash: "0".repeat(64) });
+  assert.deepEqual([wrong.address.ok, wrong.named, wrong.ok], [true, false, false]);
+});
+
 test("withholding a passage's words leaves the address as it was", async () => {
   const l = copy();
   l.claims[0]!.passage!.text = null;

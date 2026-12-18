@@ -36,6 +36,11 @@
       "items": {
         "$ref": "#/$defs/growth"
       }
+    },
+    "hash": {
+      "description": "The address the file names for itself. Sealing removes it before the address is computed.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
     }
   },
   "additionalProperties": false,

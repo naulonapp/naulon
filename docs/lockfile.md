@@ -50,6 +50,7 @@ verifier is `verifyLockfile` in the same package. It runs on WebCrypto, so it wo
 | `claims[].receipt` | Present when the text was bought from its publisher: what the read cost and the author's share, in integer micro-USDC, the settlement reference, the licence token, and how it was settled. |
 | `claims[].fix` | Present when most of the sentence came from a fix its writer accepted: `rewrite` or `figure`. |
 | `growth` | Optional. Each version up to this one: number, day, word count and text hash. |
+| `hash` | Optional. The address the file names for itself, as a downloaded lockfile carries it. It is removed before sealing. |
 
 Optional fields are left out when they do not apply, never written as null, so adding one to the format does not
 change the address of a lockfile that has no use for it.
@@ -58,7 +59,8 @@ change the address of a lockfile that has no use for it.
 
 A lockfile's address is the lowercase hex SHA-256 of its sealed canonical JSON:
 
-1. **Seal.** Remove `text` from every `passage`. Keep everything else, the passage's own `sha256` included.
+1. **Seal.** Remove the top-level `hash`, if the file carries one, and `text` from every `passage`. Keep everything else,
+   the passage's own `sha256` included.
 2. **Canonicalise.** Write the sealed value as JSON with every object's keys sorted by UTF-16 code unit, no whitespace,
    and strings escaped as `JSON.stringify` escapes them. A missing value inside an array is written as `null`.
 3. **Hash.** SHA-256 of the UTF-8 bytes, as lowercase hex.
@@ -72,7 +74,7 @@ were shown against its `sha256`.
 `verifyLockfile(address, lockfile)` makes every check the lockfile allows:
 
 - the format is one it reads;
-- the recomputed address equals the one it was published under;
+- the recomputed address equals the one it was published under, and the one the file names as `hash`, if it names one;
 - each passage with words shown hashes to its `sha256`;
 - each quote with `inText` hashes to its `sha256` over `passage.text.slice(start, end)`, and offsets outside the text
   fail rather than being skipped.
@@ -84,8 +86,12 @@ from your own copy of the work and hash it.
 import { verifyLockfile } from "@naulon/shared";
 
 const verdict = await verifyLockfile(address, lockfile);
-if (!verdict.ok) console.log(verdict.address, verdict.passages, verdict.quotes);
+if (!verdict.ok) console.log(verdict.address, verdict.named, verdict.passages, verdict.quotes);
 ```
+
+A lockfile downloaded from naulon names its own address as `hash`, so it can be checked on its own:
+`verifyLockfile(lockfile.hash, lockfile)`. That proves the file is whole, not who published it: compare the address with
+the one you were given.
 
 ## Test vector
 
