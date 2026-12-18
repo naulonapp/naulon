@@ -79,7 +79,8 @@ were shown against its `sha256`.
 - each quote with `inText` hashes to its `sha256` over `passage.text.slice(start, end)`, and offsets outside the text
   fail rather than being skipped.
 
-A passage whose words are withheld is reported as `null`: not checked, and not failed. To check it, read the paragraph
+A passage whose words are withheld (null or empty) is reported as `null`: not checked, and not failed. Words shown
+with no `sha256` fail. To check it, read the paragraph
 from your own copy of the work and hash it.
 
 ```ts

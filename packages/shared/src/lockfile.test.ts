@@ -47,6 +47,8 @@ test("words shown with no hash fail rather than reading as withheld", async () =
   l.claims[0]!.passage!.sha256 = null;
   const v = await verifyLockfile(await lockfileAddress(l), l);
   assert.deepEqual([v.passages[0], v.ok], [false, false]);
+  l.claims[0]!.passage!.text = "";
+  assert.equal((await verifyLockfile(await lockfileAddress(l), l)).passages[0], null, "empty words are withheld words");
 });
 
 test("withholding a passage's words leaves the address as it was", async () => {
