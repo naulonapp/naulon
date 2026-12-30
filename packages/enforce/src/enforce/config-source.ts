@@ -28,6 +28,8 @@
 import { externalUrl, getConfig, normalizePriceRules, rslResponseHeaders } from "@naulon/shared";
 import type { CrawlerPolicy, PublisherConfig } from "@naulon/shared";
 import type { X402Manifest } from "../discoverability.ts";
+import { publicRequest, siteOption } from "../publicRequest.ts";
+import { refusalAdvice } from "../refusalAdvice.ts";
 import { licenceServerUrlOk } from "@naulon/sdk/rsl";
 
 /**
@@ -133,7 +135,7 @@ function defaultOnFailure(): (f: ConfigLookupFailure) => void {
           + " known-good config. Policy edits made in the dashboard are NOT in effect yet."
         : `[naulon] enforcement config lookup FAILED (${f.reason}) for ${f.host} — the toll is failing`
           + " OPEN: nothing is in scope, so every agent reads free until this is fixed."
-          + " Check NAULON_API_KEY and the control plane.",
+          + ` ${refusalAdvice(f.status, f.host)}`,
     );
   };
 }
@@ -390,8 +392,12 @@ export function staticPublisherConfigSource(doc: PublisherConfigDocument): Publi
  */
 export function serveRslDocument(
   source: PublisherConfigSource,
+  /** `site`: the site's own address, as in `naulonMiddleware`. */
+  o: { site?: string } = {},
 ): (req: Request) => Promise<Response> {
-  return async (req) => {
+  const site = siteOption(o.site, "serveRslDocument");
+  return async (incoming) => {
+    const req = publicRequest(incoming, site);
     const cfg = getConfig();
     const resource = externalUrl(req, { trustProxy: cfg.TRUST_PROXY, hops: cfg.TRUST_PROXY_HOPS });
     const doc = await source.load({ resource });
@@ -416,12 +422,14 @@ export function serveRslDocument(
 
 export function serveX402Manifest(
   source: PublisherConfigSource,
+  /** `site`: the site's own address, as in `naulonMiddleware`. */
+  o: { site?: string } = {},
 ): (req: Request) => Promise<Response> {
-  return async (req) => {
-    // The same "what URL is this really" the middleware uses, not `req.url`: behind a
-    // TLS-terminating proxy the raw request says `http://` and, on some platforms, an
-    // internal host — which would key the config cache under a host the control plane has
-    // never heard of, and 404 the manifest on a correctly configured site.
+  const site = siteOption(o.site, "serveX402Manifest");
+  return async (incoming) => {
+    // The same address the middleware uses, never this server's own: an internal host keys the
+    // config cache under a name the control plane has never heard of, and 404s the manifest.
+    const req = publicRequest(incoming, site);
     const cfg = getConfig();
     const resource = externalUrl(req, { trustProxy: cfg.TRUST_PROXY, hops: cfg.TRUST_PROXY_HOPS });
     const doc = await source.load({ resource });

@@ -334,3 +334,42 @@ test("approving proves the domain, so a connect starts only for the runtime's ow
   assert.deepEqual(await platform.start({ site: "https://b.example.com", binding: "acct-a" }), { ok: false, error: "this account may not connect https://b.example.com" });
   assert.deepEqual(asked, ["acct-a:https://b.example.com"], "the platform is asked with the account and the site");
 });
+
+test("check tells a working key from a mistyped one, another site's, and a gate that is down", async () => {
+  const w = await world();
+  try {
+    const started = (await w.connect.start({ site: w.origins.site })) as { url: string };
+    await fetch((await owner(started.url, "approve")).home!);
+    const credential = w.saved.credential!;
+    assert.deepEqual(await w.connect.check({ credential: `  ${credential}\n` }), { ok: true, site: w.origins.site, gate: w.origins.gate, charging: true });
+    const outcome = async (o: Parameters<typeof w.connect.check>[0]) => {
+      const r = await w.connect.check(o);
+      return r.ok ? "ok" : r.error;
+    };
+    assert.equal(await outcome({ credential: `nln_site_${"x".repeat(43)}` }), "refused");
+    assert.equal(await outcome({ credential, site: "https://someone-else.example.com" }), "other_site");
+    assert.equal(await outcome({ credential: "two\nlines-in-a-paste" }), "invalid");
+    assert.equal(await outcome({ credential: "" }), "invalid");
+    assert.equal(await outcome({ credential, gate: "http://127.0.0.1:1" }), "unreachable");
+  } finally {
+    await w.close();
+  }
+});
+
+test("disconnect gives the credential back, and leaves a key made by hand to its owner", async () => {
+  const w = await world();
+  try {
+    const started = (await w.connect.start({ site: w.origins.site })) as { url: string };
+    await fetch((await owner(started.url, "approve")).home!);
+    const credential = w.saved.credential!;
+    assert.deepEqual(await w.connect.disconnect({ credential: "nln_live_made_by_hand" }), { ok: true, revoked: false });
+    assert.deepEqual(await w.connect.disconnect({ credential }), { ok: true, revoked: true });
+    const after = await w.connect.check({ credential });
+    assert.equal(after.ok ? "ok" : after.error, "refused");
+    assert.deepEqual(await w.connect.disconnect({ credential }), { ok: true, revoked: true }, "twice is not an error");
+    const down = await w.connect.disconnect({ credential, gate: "http://127.0.0.1:1" });
+    assert.equal(down.ok, false);
+  } finally {
+    await w.close();
+  }
+});

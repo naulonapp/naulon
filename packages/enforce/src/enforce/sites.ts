@@ -17,7 +17,7 @@
  * Engines are kept for the `maxSites` most recently active sites; a site pushed out is rebuilt on
  * its next request, and its policy is fetched again.
  */
-import { CHALLENGE_PATH, connectProof, DEFAULT_GATE, isSiteCredential, originOf } from "@naulon/shared";
+import { CHALLENGE_PATH, connectProof, DEFAULT_GATE, isSiteCredential, originOf, siteOriginOf } from "@naulon/shared";
 import { guardedFetch } from "@naulon/sdk/net";
 import { naulonConnect, type NaulonConnect } from "../connect/connect.ts";
 import { fileConnectStore, naulonDir, type LocalConnectStore } from "../connect/local.ts";
@@ -27,6 +27,7 @@ import { httpQuoteSource } from "./quote-source.ts";
 import { httpObservationSink } from "./observation-sink.ts";
 import { httpCrawlerRangesSource } from "./rangesSource.ts";
 import { jwksCache } from "./jwks-cache.ts";
+import { publicRequest, siteOption } from "../publicRequest.ts";
 
 /** A stored credential, on the platform's gate, or on a gate its owner chose. */
 export type SiteCredential = string | { credential: string; gate?: string };
@@ -35,7 +36,7 @@ export type SiteCredential = string | { credential: string; gate?: string };
 export type CredentialFor = (host: string) => SiteCredential | null | undefined | Promise<SiteCredential | null | undefined>;
 
 export interface NaulonSitesOptions
-  extends Omit<NaulonMiddlewareOptionsBase, "quote" | "verifyUrl" | "apiKey" | "config" | "publisher" | "observe" | "gateCaches"> {
+  extends Omit<NaulonMiddlewareOptionsBase, "quote" | "verifyUrl" | "apiKey" | "config" | "publisher" | "observe" | "gateCaches" | "site"> {
   /** The gate a credential with no gate of its own uses. Default: the hosted naulon gate. */
   gate?: string;
   credentialFor: CredentialFor;
@@ -127,11 +128,13 @@ export function naulonSites(opts: NaulonSitesOptions): (req: Request) => Promise
       hosts.set(host, hit);
       return hit.site;
     }
-    let site: Resolved | null = null;
+    // A lookup that throws (a database restarting) keeps the last answer: the site did not
+    // disconnect, and one blip must not read every page out free.
+    let site: Resolved | null = hit?.site ?? null;
     try {
       site = resolve(await credentialFor(host), host);
     } catch (err) {
-      warnOnce("credentialFor", `credentialFor threw; the site is served untouched: ${err instanceof Error ? err.message : String(err)}`);
+      warnOnce("credentialFor", `credentialFor threw; ${site ? "the last credential is still used" : "the site is served untouched"}: ${err instanceof Error ? err.message : String(err)}`);
     }
     hosts.delete(host);
     hosts.set(host, { at: clock(), site });
@@ -165,7 +168,9 @@ export function naulonSites(opts: NaulonSitesOptions): (req: Request) => Promise
     return engine;
   };
 
-  return async (req: Request): Promise<MiddlewareResult> => {
+  return async (incoming: Request): Promise<MiddlewareResult> => {
+    // Before anything is looked up by host: behind a proxy the URL can name this server instead.
+    const req = publicRequest(incoming);
     let url: URL;
     try {
       url = new URL(req.url);
@@ -195,6 +200,9 @@ export function naulonSites(opts: NaulonSitesOptions): (req: Request) => Promise
 export interface SiteEnv {
   NAULON_GATE?: string;
   NAULON_KEY?: string;
+  /** What installs from before `naulonSite` call the key. Read when `NAULON_KEY` is unset. */
+  NAULON_API_KEY?: string;
+  NAULON_SITE?: string;
   NAULON_ENABLED?: string;
   NAULON_DIR?: string;
 }
@@ -211,8 +219,18 @@ export interface NaulonSiteOptions extends Omit<NaulonSitesOptions, "credentialF
   connect?: NaulonConnect | LocalConnectOptions;
   /** The gate this site connected to. Default `NAULON_GATE`, then the hosted naulon gate. */
   gate?: string;
-  /** The credential connect returned. Default `NAULON_KEY`. None means nothing is tolled. */
-  credential?: string | null;
+  /**
+   * The site's own public address, e.g. `https://blog.example.com`. Default `NAULON_SITE`. A server
+   * behind a proxy that passes `Host` on works without it; see `publicRequest` for when it does not.
+   */
+  site?: string;
+  /**
+   * The credential connect returned, or a key made on the gate. Default `NAULON_KEY`, then
+   * `NAULON_API_KEY`. None means nothing is tolled. A function is asked about once every
+   * `credentialTtlMs`: pass one to read it from your database, so connecting, replacing or removing
+   * it needs no restart and a new server finds it where the old one left it.
+   */
+  credential?: string | null | (() => SiteCredential | null | undefined | Promise<SiteCredential | null | undefined>);
   /** Default `NAULON_ENABLED`; unset is on, and `0`, `false`, `no`, `off` turn it off. */
   enabled?: boolean;
   /** Where the defaults above are read. Default `process.env` where there is one. */
@@ -234,11 +252,20 @@ const offWords = new Set(["0", "false", "no", "off", ""]);
  */
 export function naulonSite(opts: NaulonSiteOptions = {}): (req: Request) => Promise<MiddlewareResult> {
   const env: SiteEnv = opts.env ?? ((globalThis as { process?: { env?: SiteEnv } }).process?.env ?? {});
-  const { credential: given, enabled: givenEnabled, env: _env, gate: givenGate, connect: connectOpt, ...rest } = opts;
+  const { credential: given, enabled: givenEnabled, env: _env, gate: givenGate, site: givenSite, connect: connectOpt, ...rest } = opts;
   const enabled = givenEnabled ?? !offWords.has((env.NAULON_ENABLED ?? "on").trim().toLowerCase());
-  const pinned = (given === undefined ? env.NAULON_KEY : given)?.trim() || null;
+  const ask = typeof given === "function" ? given : null;
+  const pinned = (typeof given === "function" ? null : given === undefined ? env.NAULON_KEY?.trim() || env.NAULON_API_KEY : given)?.trim() || null;
   const fromEnv = givenGate === undefined && !!env.NAULON_GATE?.trim();
   const gate = givenGate ?? (env.NAULON_GATE?.trim() || DEFAULT_GATE);
+
+  // A value typed into a deploy's environment must not take the site down at boot, so a bad one is
+  // reported and ignored. One passed in code is the developer's own and is refused loudly.
+  let site = siteOption(givenSite, "naulonSite");
+  if (!site && env.NAULON_SITE?.trim()) {
+    site = siteOriginOf(env.NAULON_SITE.trim()) ?? undefined;
+    if (!site) console.error("[naulon] NAULON_SITE must be the site's own https address, e.g. https://blog.example.com. It is ignored.");
+  }
 
   // `{ clientName }` builds the connect `naulon connect` drives: pending connects and the credential
   // live in a directory the command shares, and this app finishes the return itself.
@@ -246,37 +273,57 @@ export function naulonSite(opts: NaulonSiteOptions = {}): (req: Request) => Prom
   let connect: NaulonConnect | undefined;
   if (connectOpt && "handle" in connectOpt) connect = connectOpt;
   else if (connectOpt) {
-    const store = fileConnectStore(connectOpt.dir ?? naulonDir(env));
-    local = store;
-    connect = naulonConnect({
-      clientName: connectOpt.clientName,
-      gate,
-      store,
-      onFinish: async (state, r) => {
-        if (r.ok) store.writeCredential(r.credential);
-        await store.putResult(state, r.ok ? { ok: true, site: r.site, gate: r.gate } : { ok: false, error: r.error, message: r.message });
-      },
-    });
+    const dir = connectOpt.dir ?? naulonDir(env);
+    try {
+      local = fileConnectStore(dir);
+    } catch (err) {
+      // A container whose app directory is read-only, or a serverless host. The site must still boot.
+      console.error(
+        `[naulon] ${dir} cannot be written (${err instanceof Error ? err.message : String(err)}), so \`naulon connect\` cannot run here.`
+          + " Point NAULON_DIR at a directory this process can write and that survives a deploy, or set NAULON_KEY.",
+      );
+    }
+    if (local) {
+      const store = local;
+      connect = naulonConnect({
+        clientName: connectOpt.clientName,
+        gate,
+        store,
+        ...(site ? { site } : {}),
+        onFinish: async (state, r) => {
+          if (r.ok) store.writeCredential(r.credential);
+          await store.putResult(state, r.ok ? { ok: true, site: r.site, gate: r.gate } : { ok: false, error: r.error, message: r.message });
+        },
+      });
+    }
   }
 
   // Connect is how a site gets its credential, so its paths are answered whether or not the toll is
   // on: a site with no key yet must still prove itself to its gate.
-  const connectOnly = async (req: Request): Promise<MiddlewareResult> => {
-    const answered = connect ? await connect.handle(req) : null;
+  const connectOnly = async (incoming: Request): Promise<MiddlewareResult> => {
+    const answered = connect ? await connect.handle(publicRequest(incoming, site)) : null;
     return answered ? { response: answered } : PASS;
   };
   if (!enabled) return connectOnly;
-  // A value typed into a deploy's environment must not take the site down at boot. A gate passed
-  // in code is the developer's own, and is refused loudly by `naulonSites` like any other option.
   if (fromEnv && !originOf(gate)) {
     console.error("[naulon] NAULON_GATE must be an https URL, so nothing is tolled.");
     return connectOnly;
   }
-  if (!pinned && !local) {
-    console.error("[naulon] NAULON_KEY is not set, so nothing is tolled. Connect this site (naulonConnect) and set the credential it returns.");
+  if (!pinned && !local && !ask) {
+    console.error("[naulon] no key is set, so nothing is tolled and AI reads this site free. Connect this site, or set NAULON_KEY.");
     return connectOnly;
   }
-  // NAULON_KEY pins the credential. Otherwise the one `naulon connect` left is read on the usual
-  // per-host interval, so a site connected while running starts tolling without a restart.
-  return naulonSites({ ...rest, gate, ...(connect ? { connect } : {}), credentialFor: () => pinned ?? local?.readCredential() ?? null });
+  // Said once per change, because "no key" and "tolling" look the same from outside: both serve the page.
+  let wasOff = false;
+  const credentialFor = async (): Promise<SiteCredential | null> => {
+    const held = pinned ?? (ask ? await ask() : local?.readCredential()) ?? null;
+    const off = held === null || (typeof held === "string" ? held : held.credential).trim() === "";
+    if (off && !wasOff) console.error("[naulon] this site is not connected yet, so nothing is tolled and AI reads it free.");
+    wasOff = off;
+    return held;
+  };
+  // A pinned key wins. Otherwise the stored one is read on the usual per-host interval, so a site
+  // connected while running starts tolling without a restart.
+  const toll = naulonSites({ ...rest, gate, ...(connect ? { connect } : {}), credentialFor });
+  return (incoming) => toll(publicRequest(incoming, site));
 }

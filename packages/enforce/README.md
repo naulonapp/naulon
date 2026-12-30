@@ -50,15 +50,17 @@ The decision kernel and the framework-agnostic middleware core:
   served, logged with `console.error`, and marked `X-Naulon-Verdict: served free (<step>
   unavailable)`. A 4xx is an answer, so it never serves the page.
 - `naulonSite()`: the middleware for one site, configured like the Python package. It reads
-  `NAULON_KEY` (the credential connect returned) and `NAULON_GATE` (default
-  `https://gate.naulon.app`), and asks the gate for everything else. See
+  `NAULON_KEY` (the credential connect returned), `NAULON_SITE` (the site's own address) and
+  `NAULON_GATE` (default `https://gate.naulon.app`), and asks the gate for everything else. See
   [Connect your site](#connect-your-site).
 - `naulonSites({ credentialFor })`: the same middleware for a platform that hosts many
   sites. `credentialFor(host)` returns what that site's owner connected, or `null`; see
   [Platforms with many sites](#platforms-with-many-sites).
 - `naulonConnect({ clientName, site })` (or `authorizeSite` on a platform): the runtime's half of connect: `start` sends the owner to
   their gate, `finish` exchanges the code for the site's credential, and `wellKnown` answers
-  the two paths the gate checks on the site first.
+  the two paths the gate checks on the site first. `check` asks the gate about a key an owner
+  pasted, and `disconnect` gives a credential back.
+- `publicRequest(req, site?)`: a request as its reader addressed it. Everything above uses it.
 - `naulonNode(toll)` serves Express, Connect and `node:http` with any of the above.
 - `withNaulon(handler, opts)` wraps a generic `fetch` handler. It and the Next adapter take
   either options or a built middleware (`naulonMiddleware(...)` or `naulonSites(...)`).
@@ -91,43 +93,73 @@ The decision kernel and the framework-agnostic middleware core:
 ```ts
 // proxy.ts (Next.js App Router; `middleware.ts` on Next ≤ 15)
 import { NextResponse } from "next/server";
+import { naulonSite } from "@naulon/enforce";
 import { createNaulonMiddleware } from "@naulon/enforce/next";
-import { httpPublisherConfigSource, httpQuoteSource } from "@naulon/enforce";
 
-const plane = "https://<your-control-plane>";
-const key = process.env.NAULON_API_KEY!;
+export const proxy = createNaulonMiddleware(naulonSite({ site: "https://blog.example.com" }), NextResponse);
 
-export const proxy = createNaulonMiddleware(
-  {
-    publisher: { id: "your-site", articlePrefixes: ["articles"] },
-    config: httpPublisherConfigSource(`${plane}/_naulon/enforce-config`, key),
-    quote: httpQuoteSource(`${plane}/_naulon/quote`, key),
-    verifyUrl: `${plane}/_naulon/verify`,
-    apiKey: key,
-  },
-  NextResponse,
-);
-
-export const config = { matcher: ["/articles/:path*", "/license.xml", "/.well-known/x402"] };
+// Everything but Next's own files. The toll also answers /license.xml and /.well-known/.
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };
 ```
 
-`config` is optional but worth passing. It makes the dashboard the source of what is
-tolled, so a scope or crawler-policy change reaches your site without a deploy, and it
-is what lets the middleware answer `GET /license.xml` with your RSL licence and
-`GET /.well-known/x402` with your payment manifest, before any toll decision. Every 402
-links an agent to that manifest, so keep both paths in your matcher when you narrow it.
-With `config` omitted, or with `serveLicense: false` / `serveManifest: false`, the
-request passes through to your app.
+`naulonSite` needs the site's credential and nothing else. It comes from [Connect](#connect-your-site),
+or from `NAULON_KEY` in the server's environment. `NAULON_API_KEY`, the name older installs use, is
+read when `NAULON_KEY` is unset. With neither, every page is served untouched and the log says so.
+What is tolled, for whom and at what price comes from your gate, so a change there reaches your site
+without a deploy.
+
+The middleware never holds funds. It forwards the buyer's signed payment to the gate, which settles
+buyer → author directly.
 
 Next 16 renamed the file convention: `middleware.ts` still runs but warns
 (`The "middleware" file convention is deprecated. Please use "proxy" instead.`),
 and the export it looks for is `proxy`. On Next ≤ 15 keep the file `middleware.ts`
 and export `middleware`. The adapter itself is identical either way.
 
-`quote` and `verifyUrl` point at whatever runs the money and catalog legs: the
-managed control plane, or your own self-hosted `POST /_naulon/verify` +
-`GET /_naulon/quote`. The middleware never holds funds: it forwards the buyer's
-signed payment to `verifyUrl`, which settles buyer → author directly.
+### Your site's address
+
+The gate prices, settles and proves a site by its public host, so the middleware works that host out
+before it does anything else. A server behind a proxy often sees its own address instead:
+`next start` builds every request as `http://localhost:3000/...`. When the request names an internal
+address, the `Host` header is used. `X-Forwarded-Host` never is, because a caller can send it.
+
+Pass `site`, or set `NAULON_SITE`, when that is not enough:
+
+| Your setup | Without `site` |
+|---|---|
+| Vercel, Netlify, Workers | Works |
+| `next start` behind a proxy that passes `Host` on (Caddy does) | Works |
+| Express or `node:http` where TLS ends at the proxy | The 402 names `http://`, and Connect is refused |
+| nginx with no `proxy_set_header Host $host` | The gate refuses to price an internal name, so pages are read free |
+
+Setting it is always safe. A request for another public name, such as a preview or `www.`, keeps its
+own address, because a credential acts only for the host it was approved for.
+
+### Wiring the parts yourself
+
+`naulonSite` is built from `naulonMiddleware`, which takes each part on its own. Use it to price from
+your own data, or to run without a gate's policy document:
+
+```ts
+import { httpPublisherConfigSource, httpQuoteSource, naulonMiddleware } from "@naulon/enforce";
+
+const plane = "https://<your-gate>";
+const key = process.env.NAULON_KEY!;
+
+const toll = naulonMiddleware({
+  site: "https://blog.example.com",
+  config: httpPublisherConfigSource(`${plane}/_naulon/enforce-config`, key),
+  quote: httpQuoteSource(`${plane}/_naulon/quote`, key),
+  verifyUrl: `${plane}/_naulon/verify`,
+  apiKey: key,
+});
+```
+
+`config` makes the dashboard the source of what is tolled, and lets the middleware answer
+`GET /license.xml` with your RSL licence and `GET /.well-known/x402` with your payment manifest,
+before any toll decision. Every 402 links an agent to that manifest, so keep both paths in your
+matcher when you narrow it. With `config` omitted, or with `serveLicense: false` /
+`serveManifest: false`, the request passes through to your app.
 
 ## Connect your site
 
@@ -142,7 +174,7 @@ const connect = naulonConnect({ clientName: "My blog", site: "https://blog.examp
 const app = express();
 
 // Answers the connect paths, then tolls once NAULON_KEY is set.
-app.use(naulonNode(naulonSite({ connect })));
+app.use(naulonNode(naulonSite({ connect, site: "https://blog.example.com" })));
 
 // Behind a button in your settings:
 app.post("/admin/naulon/connect", async (_req, res) => {
@@ -166,6 +198,35 @@ by several processes passes a `ConnectStore` backed by its database, whose `take
 the site it was approved for. Its owner can revoke it on the gate's Sites page at any time, and your
 readers then read free until you connect again.
 
+### Keep the credential in your database
+
+A credential in a server's environment is easy to leave behind when the site moves to a new server,
+and nothing looks different when it is: pages are served and AI reads them free. If your app has a
+database, keep it there and pass a function:
+
+```ts
+const toll = naulonSite({ site, connect, credential: () => db.setting.get("naulon_credential") });
+```
+
+It is asked about once every 30 seconds (`credentialTtlMs`), so connecting, replacing or removing the
+credential needs no restart. If the lookup throws, the last answer is kept. Encrypt it at rest and
+show no more than its last four characters.
+
+### Let an owner paste a key instead
+
+Check a pasted key before you store it. A key for another site, or one with a character missing,
+serves every page free and looks no different from the outside:
+
+```ts
+const r = await connect.check({ credential: pasted });
+if (!r.ok) return showError(r.error); // "refused" | "other_site" | "unreachable" | "invalid"
+```
+
+`r.charging` is `false` while the site only observes. To turn the toll off,
+`connect.disconnect({ credential })` asks the gate to stop accepting the credential; then delete your
+copy, whatever it answered. `revoked: false` means the key was made on the gate by hand, and its owner
+revokes it there.
+
 To toll through a gate you run, set `NAULON_GATE` to its URL. A gate set up before connect still
 accepts its `NAULON_ENFORCE_KEY` as `NAULON_KEY`.
 
@@ -174,7 +235,7 @@ accepts its `NAULON_ENFORCE_KEY` as `NAULON_KEY`.
 A site with no settings page of its own can connect from the server it runs on. Wire the app once:
 
 ```ts
-app.use(naulonNode(naulonSite({ connect: { clientName: "My blog" } })));
+app.use(naulonNode(naulonSite({ site: "https://blog.example.com", connect: { clientName: "My blog" } })));
 ```
 
 then, in the app's directory, with the app running:
@@ -188,6 +249,10 @@ gate checks the running app before it shows Approve, and the app finishes the re
 keeps the credential in `.naulon/credential` (owner-only files; `NAULON_DIR` moves it). It starts
 tolling without a restart, and `NAULON_KEY`, when set, pins a credential instead. Add `.naulon/` to
 your `.gitignore`: it holds a secret.
+
+The directory has to outlive a deploy. In a container, mount a volume the app's user can write and
+point `NAULON_DIR` at it. On a serverless host there is no such directory: set `NAULON_KEY`, or keep
+the credential in your database.
 
 ## Platforms with many sites
 

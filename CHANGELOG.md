@@ -20,12 +20,49 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## Unreleased
 
+## v0.20.0
+
+Ships `@naulon/enforce` **0.13.0** and `@naulon/shared` **0.9.2**.
+
+### Fixed
+- A site served by `next start` behind a proxy is tolled. Next builds a request's URL from the
+  address it listens on, so the gate was asked to price `localhost:3000`, refused, and every page was
+  read free. `@naulon/enforce` now works out the public address once, from the URL or the `Host`
+  header, before it prices, settles, reports or answers a connect path. No setting is needed.
+- Connect works where TLS ends at a proxy. The site's client document named `http://`, which no gate
+  accepts. `naulonConnect({ site })` answers with the site's own address.
+- A gate's answer that is not a quote, or a hook that throws, serves the page in every adapter. Under
+  Next.js and in a fetch handler it was an error page.
+- A directory `naulon connect` cannot write no longer stops the app from starting.
+- A `credentialFor` that throws keeps the last credential it returned, so a database restart does not
+  read a site's pages out free.
+
 ### Added
+- `site` on `naulonSite`, `naulonMiddleware`, `serveRslDocument` and `serveX402Manifest`, and
+  `NAULON_SITE`: the site's own address, for a proxy that ends TLS or replaces `Host`.
+- `naulonSite({ credential: () => ... })` reads the credential from your database, so connecting or
+  replacing it needs no restart and a move to another server does not lose it.
+- `connect.check` tells a working key from a mistyped one, one for another site, and a gate that
+  cannot be reached. `connect.disconnect` gives a credential back to its gate.
+- `naulonSite` reads `NAULON_API_KEY` when `NAULON_KEY` is unset.
+- `publicRequest`, for an app that needs the same address.
+
+### Changed
+- A refused lookup says what to repair: a key the gate does not accept, or a key for another host. A
+  site with no credential says that nothing is tolled.
+
+### Added to the evidence lockfile
 - `@naulon/shared`: the evidence lockfile format, open under MIT. `LOCKFILE_FORMAT`, its types, `canonicalJson`,
   `sealLockfile`, `lockfileAddress` and `verifyLockfile`, which runs on WebCrypto in Node and in a browser. The JSON
   Schema ships as `@naulon/shared/lockfile.schema.json`, the spec is `docs/lockfile.md`, and
   `examples/lockfile/lockfile.json` is a test vector with its address. A downloaded file may name its own address as
   `hash`, which sealing removes, so `verifyLockfile(file.hash, file)` checks it as it is.
+
+## python-v0.2.2
+
+### Fixed
+- Connect works where TLS ends at a proxy. The client document named `http://`, which no gate accepts;
+  `Connect(site=...)` now answers with the site's own address.
 
 ## v0.19.2
 

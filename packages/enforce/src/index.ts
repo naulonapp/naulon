@@ -97,6 +97,7 @@ export * from "./enforce/observation-sink.ts";
 export * from "./enforce/middleware.ts";
 export * from "./enforce/fetch-handler.ts";
 export * from "./enforce/clientIp.ts";
+export { publicRequest } from "./publicRequest.ts";
 export * from "./enforce/rangesSource.ts";
 export * from "./enforce/sites.ts";
 export * from "./enforce/node.ts";

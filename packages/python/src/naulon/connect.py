@@ -522,7 +522,13 @@ class Connect:
                 return _text(404, "not found\n")
             return _text(200, f"{pending.challenge}\n")
         if path == CLIENT_METADATA_PATH:
-            site = site_origin(f"{scheme}://{host}")
+            # Where TLS ends at a proxy the request says http, and this document would name an address
+            # no gate accepts. The connected site's own address is already known, so it is used.
+            own = site_origin(self._site) if self._site is not None else None
+            if own is not None and urllib.parse.urlsplit(own).netloc == host.lower():
+                site: str | None = own
+            else:
+                site = site_origin(f"{scheme}://{host}")
             if site is None or self._client_id(site) != f"{site}{CLIENT_METADATA_PATH}":
                 return None
             doc = {

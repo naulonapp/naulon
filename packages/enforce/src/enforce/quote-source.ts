@@ -12,6 +12,7 @@
  * Custody-free either way: a quote carries `payTo` addresses, never a key.
  */
 import type { Quote, TollKind } from "../decide.ts";
+import { refusalAdvice } from "../refusalAdvice.ts";
 
 /** Extra request context a source may need (the hosted source keys off the URL). */
 export interface QuoteContext {
@@ -55,6 +56,14 @@ export interface QuoteLookupFailure {
   reason: string;
 }
 
+const hostOf = (resource: string): string => {
+  try {
+    return new URL(resource).host;
+  } catch {
+    return resource;
+  }
+};
+
 /** The default reporter: one line per distinct status, at most once every 5 minutes, so a broken key
  *  is impossible to miss in a log without flooding it at request rate. */
 function defaultOnFailure(): (f: QuoteLookupFailure) => void {
@@ -66,7 +75,7 @@ function defaultOnFailure(): (f: QuoteLookupFailure) => void {
     lastAt.set(f.status, now);
     console.warn(
       `[naulon] quote lookup FAILED (${f.reason}) for ${f.resource} — the toll is failing OPEN:`
-        + " every agent reads free until this is fixed. Check NAULON_API_KEY and the control plane.",
+        + ` every agent reads free until this is fixed. ${refusalAdvice(f.status, hostOf(f.resource))}`,
     );
   };
 }
@@ -122,7 +131,10 @@ export function httpQuoteSource(
         return null;
       }
       try {
-        return (await res.json()) as Quote;
+        const quote = (await res.json()) as Quote | null;
+        // An empty list is a priced read with nobody to pay; no list at all is not a quote.
+        if (!Array.isArray(quote?.payees) || !Array.isArray(quote.extraLegs)) throw new Error("the answer is not a quote");
+        return quote;
       } catch (err) {
         // A 200 whose body is not a Quote is a broken control plane, not a free article.
         onFailure({ status: res.status, resource: ctx.resource, reason: err instanceof Error ? err.message : "unparseable quote" });
