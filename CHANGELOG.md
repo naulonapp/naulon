@@ -22,7 +22,8 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## v0.20.0
 
-Ships `@naulon/enforce` **0.13.0** and `@naulon/shared` **0.9.2**.
+Ships `@naulon/enforce` **0.13.0** and `@naulon/shared` **0.9.2**, with `@naulon/wayfarer` **0.9.2** and
+`@naulon/wayfarer-mcp` **0.9.2** moved onto them.
 
 ### Fixed
 - A site served by `next start` behind a proxy is tolled. Next builds a request's URL from the
