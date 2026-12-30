@@ -51,3 +51,21 @@ test("agent + payment ok → handler runs, PAYMENT-RESPONSE stamped on its respo
   assert.equal(res.headers.get("PAYMENT-RESPONSE"), "rh");
   assert.equal(res.headers.get("X-Naulon-License"), "jws");
 });
+
+test("a toll that throws serves the page, and a page that throws is still the site's own error", async () => {
+  const logged: string[] = [];
+  const original = console.error;
+  console.error = (line: string) => void logged.push(line);
+  try {
+    const broken = async () => {
+      throw new Error("a hook failed");
+    };
+    const served = withNaulon(() => new Response("article"), broken);
+    assert.equal(await (await served(new Request("https://blog.example.com/essays/x"))).text(), "article");
+    assert.match(logged.join("\n"), /the page was served: a hook failed/);
+    const site = withNaulon(() => { throw new Error("the site's own"); }, async () => ({ response: null }));
+    await assert.rejects(site(new Request("https://blog.example.com/")), /the site's own/);
+  } finally {
+    console.error = original;
+  }
+});

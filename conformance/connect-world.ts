@@ -36,9 +36,19 @@ async function listen(app: { fetch: (req: Request) => Response | Promise<Respons
 
 const closeServer = (s: ServerType) => new Promise<void>((r) => s.close(() => r()));
 
-/** Every host is one publisher. Enough for the enforce API to answer `enforce-status` and refuse a
- *  credential on a host it was not approved for; pricing is not what this world tests. */
-const resolver = { resolve: async () => ({ id: "default" }) as PublisherConfig };
+/** Every host is one publisher. Enough for the enforce API to answer `enforce-status` and
+ *  `enforce-config`, and to refuse a credential on a host it was not approved for; pricing is not
+ *  what this world tests. */
+const publisher = {
+  id: "default",
+  originUrl: "https://blog.test",
+  articlePrefixes: ["essays"],
+  licenseIdentity: "naulon:blog.test",
+  price: 0.001,
+  citationMultiplier: 3,
+  credits: { resolve: async () => undefined },
+} as unknown as PublisherConfig;
+const resolver = { resolve: async () => publisher };
 
 export async function startConnectWorld(o: { state?: GateStateStore } = {}): Promise<ConnectWorld> {
   const state = o.state ?? memoryStateStore();

@@ -86,6 +86,13 @@ These are what stop an integration from ever breaking the site it runs on.
 8. **Start in observe mode** (`rules.tollMode: "observe"`): decide and report, serve everything.
 9. **Never charge for something that is not an article.** If your framework can tell you the page
    is a 404, a redirect or a listing, pass it through untouched.
+10. **Name the site by its public address.** Every `resource` you send is `https://` plus the host a
+   reader used. A server behind a proxy may see `localhost` or an `http://` URL: read the `Host`
+   header, and let the owner set the site's address for the cases that cannot be read from a request.
+   Never read `X-Forwarded-Host` unless told the proxy overwrites it.
+11. **Say when nothing is tolled.** No credential, or one the gate refuses, serves every page and
+   looks the same as a site working normally. Log it once per change, and show it wherever the
+   credential is set.
 
 ## Getting a credential: connect
 
@@ -162,6 +169,12 @@ credential. A gate may prove your host by the connect itself, and it fetches the
 time to time; when the domain stops reaching a site that holds the credential, or the credential is
 revoked, the host stops being yours on that gate. Answer any other proof with a `404`. The value is
 derived, so publishing it reveals nothing about the credential.
+
+**When an owner pastes a key instead,** check it before you store it:
+`GET /_naulon/enforce-config?resource=<site>/` answers `200` when the key acts for that site, and
+`403` when it belongs to another site. A `401` means the gate does not know the key, or, on a
+self-hosted gate, that it belongs to another site: `GET /_naulon/enforce-status` with the same key
+answers `200` in the second case.
 
 **Older keys keep working.** A self-hosted gate's operator key, `NAULON_ENFORCE_KEY`, acts for every
 site that gate serves, so keep it on servers you run. A platform that publishes a site's

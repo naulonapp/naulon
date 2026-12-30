@@ -42,6 +42,7 @@ import { render402 } from "../render402.ts";
 import { headerSafe } from "../headerSafe.ts";
 import { chargesReads, claimsIn, classifyPaymentFailure, externalUrl, getConfig, referrerHost, rslResponseHeaders, type PaymentFailureReason, type TollMode, type JwkSet } from "@naulon/shared";
 import { sdkClientIp, type ClientIpOption } from "./clientIp.ts";
+import { publicRequest, siteOption } from "../publicRequest.ts";
 import { decidingClaim } from "../identity.ts";
 import { httpCrawlerRangesSource, type CrawlerRangesSource } from "./rangesSource.ts";
 import { jwksCache, type JwksCache } from "./jwks-cache.ts";
@@ -102,6 +103,13 @@ export interface NaulonMiddlewareOptionsBase {
    * and `false` lets a publisher's own route win.
    */
   serveManifest?: boolean;
+  /**
+   * The site's own public address, e.g. `https://blog.example.com`. A server behind a proxy that
+   * passes `Host` on works without it. Set it when TLS ends at the proxy, so a 402 names the
+   * `https://` address, or when the proxy replaces `Host` (nginx does by default), or this server
+   * only ever sees an internal name and the gate refuses to price it. See `publicRequest`.
+   */
+  site?: string;
   /** Price + payees source: `localQuoteSource` (own data) or `httpQuoteSource` (cloud). */
   quote: QuoteSource;
   /** The hosted `POST /verify` URL (settles the presented payment, custody-free). */
@@ -432,7 +440,11 @@ export function naulonMiddleware(
     opts.observe(r);
   };
 
-  return async (req: Request): Promise<MiddlewareResult> => {
+  const site = siteOption(opts.site, "naulonMiddleware");
+  return async (incoming: Request): Promise<MiddlewareResult> => {
+    // Everything below reads this request, so the price, the 402, the settle and the report all name
+    // the address the reader used and never the one this server listens on.
+    const req = publicRequest(incoming, site);
     const url = new URL(req.url);
     // `/license.xml`, answered here rather than asked of the publisher.
     //

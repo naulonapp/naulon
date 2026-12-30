@@ -21,6 +21,7 @@
  */
 import {
   authorizationUrl,
+  chargesReads,
   CHALLENGE_PATH,
   CLIENT_METADATA_PATH,
   codeChallengeOf,
@@ -34,8 +35,10 @@ import {
   siteOriginOf,
   SITE_SCOPE,
   type NaulonDiscovery,
+  type TollMode,
 } from "@naulon/shared";
 import { guardedRequest, isLoopbackHostname } from "@naulon/sdk/net";
+import { publicRequest } from "../publicRequest.ts";
 
 export interface PendingConnect {
   site: string;
@@ -169,6 +172,14 @@ export type FinishResult =
   | { ok: true; site: string; gate: string; credential: string }
   | { ok: false; error: "denied" | "expired" | "refused" | "invalid" | "not_yours"; message: string };
 
+/** What a gate says about a credential an owner pasted. `charging` is false while the site only observes. */
+export type CheckResult =
+  | { ok: true; site: string; gate: string; charging: boolean }
+  | { ok: false; error: "refused" | "other_site" | "unreachable" | "invalid"; message: string };
+
+/** `revoked` is false for a key made on the gate by hand: only its owner can revoke that one, there. */
+export type DisconnectResult = { ok: true; revoked: boolean } | { ok: false; message: string };
+
 export interface NaulonConnect {
   /**
    * `returnTo` defaults to the first of `redirectUris(site)` and must be one of them.
@@ -182,6 +193,15 @@ export interface NaulonConnect {
   // `start` refuses unless the options name the one `site`, or an `authorizeSite` check says yes.
   /** `binding` must be what `start` was given, when it was given one. */
   finish(query: URLSearchParams, o?: { binding?: string }): Promise<FinishResult>;
+  /**
+   * Ask the gate whether a credential acts for this site. Call it before storing a key an owner
+   * pasted: a key for another site, or a mistyped one, serves every page free and looks no different.
+   * `site` defaults to the one these options name.
+   */
+  check(o: { credential: string; gate?: string; site?: string }): Promise<CheckResult>;
+  /** Give a credential back to its gate, which stops accepting it. Remove your stored copy whatever
+   *  this answers: a gate that cannot be reached must not keep a site connected. */
+  disconnect(o: { credential: string; gate?: string }): Promise<DisconnectResult>;
   /** Answers the two connect paths on the site itself, or null for every other request. */
   wellKnown(req: Request): Promise<Response | null>;
   /** `wellKnown`, and with `onFinish` set, the return page too. Null for every other request. */
@@ -209,6 +229,8 @@ export function naulonConnect(opts: NaulonConnectOptions): NaulonConnect {
   const configured = originOf(opts.gate ?? DEFAULT_GATE);
   const discover = discoverer({ request, now, localGate: configured });
   const clientIdFor = opts.clientId ?? ((site: string) => `${site}${CLIENT_METADATA_PATH}`);
+  // A loopback `site` is a developer's own machine, where the request already says so.
+  const own = opts.site === undefined ? undefined : (siteOriginOf(opts.site) ?? undefined);
   const returnPath = opts.returnPath ?? "/naulon/connect/return";
   if (!returnPath.startsWith("/")) throw new Error("returnPath must start with /");
   const redirectsFor = opts.redirectUris ?? ((site: string) => [`${site}${returnPath}`]);
@@ -297,7 +319,66 @@ export function naulonConnect(opts: NaulonConnectOptions): NaulonConnect {
       return result.ok ? result : { ok: false, error: result.error, message: result.message };
     },
 
-    async wellKnown(req) {
+    async check({ credential: rawCredential, gate: rawGate, site: rawSite }) {
+      const credential = rawCredential.trim();
+      const site = siteOriginOf(rawSite ?? opts.site ?? "");
+      const gate = originOf(rawGate ?? opts.gate ?? DEFAULT_GATE);
+      if (!site) return { ok: false, error: "invalid", message: "check needs the site's own address" };
+      if (!gate) return { ok: false, error: "invalid", message: "the gate must be an https URL" };
+      // Every naulon key is one printable token. Anything else is a paste that went wrong, and must
+      // not become a request header.
+      if (!/^[\x21-\x7e]{8,512}$/.test(credential)) return { ok: false, error: "invalid", message: "that is not a naulon key" };
+      const d = await discover(gate);
+      if (!d.ok) return { ok: false, error: "unreachable", message: d.error };
+      const res = await request(`${d.doc.enforce_api}/enforce-config?resource=${encodeURIComponent(`${site}/`)}`, {
+        headers: { authorization: `Bearer ${credential}` },
+        timeoutMs: 10_000,
+        allowPrivate: mayBePrivate(gate, configured),
+      });
+      if (!res.ok) return { ok: false, error: "unreachable", message: `the gate could not be reached: ${res.detail}` };
+      const otherSite = { ok: false, error: "other_site", message: `this key is not for ${new URL(site).host}` } as const;
+      if (res.status === 403) return otherSite;
+      if (res.status === 401) {
+        // A self-hosted gate answers a key on the wrong host exactly as it answers an unknown key.
+        // Asked about no site at all, it says whether the key itself is good.
+        const known = await request(`${d.doc.enforce_api}/enforce-status`, {
+          headers: { authorization: `Bearer ${credential}` },
+          timeoutMs: 10_000,
+          allowPrivate: mayBePrivate(gate, configured),
+        });
+        if (known.ok && known.status === 200) return otherSite;
+        return { ok: false, error: "refused", message: "the gate does not accept this key" };
+      }
+      if (res.status !== 200) return { ok: false, error: "unreachable", message: `the gate answered ${res.status}` };
+      let mode: TollMode | undefined;
+      try {
+        mode = (JSON.parse(res.body) as { enforcement?: { tollMode?: TollMode } }).enforcement?.tollMode;
+      } catch {
+        return { ok: false, error: "unreachable", message: "the gate's answer could not be read" };
+      }
+      return { ok: true, site, gate, charging: chargesReads(mode ? { tollMode: mode } : {}) };
+    },
+
+    async disconnect({ credential, gate: rawGate }) {
+      const token = credential.trim();
+      if (!isSiteCredential(token)) return { ok: true, revoked: false };
+      const gate = originOf(rawGate ?? opts.gate ?? DEFAULT_GATE);
+      if (!gate) return { ok: false, message: "the gate must be an https URL" };
+      const d = await discover(gate);
+      if (!d.ok) return { ok: false, message: d.error };
+      const res = await request(d.doc.revocation_endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ token }).toString(),
+        timeoutMs: 10_000,
+        allowPrivate: mayBePrivate(gate, configured),
+      });
+      if (!res.ok) return { ok: false, message: `the gate could not be reached: ${res.detail}` };
+      return res.status === 200 ? { ok: true, revoked: true } : { ok: false, message: `the gate answered ${res.status}` };
+    },
+
+    async wellKnown(incoming) {
+      const req = publicRequest(incoming, own);
       const url = new URL(req.url);
       if (req.method !== "GET" && req.method !== "HEAD") return null;
       if (url.pathname.startsWith(CHALLENGE_PATH)) {
@@ -321,7 +402,8 @@ export function naulonConnect(opts: NaulonConnectOptions): NaulonConnect {
       return null;
     },
 
-    async handle(req) {
+    async handle(incoming) {
+      const req = publicRequest(incoming, own);
       const answered = await self.wellKnown(req);
       if (answered || !opts.onFinish) return answered;
       const url = new URL(req.url);

@@ -479,3 +479,11 @@ def test_approving_proves_the_domain_so_a_start_needs_its_site_or_the_platforms_
         "not_yours", "this account may not connect https://b.test"
     )
     assert asked == [("acct-a", "https://b.test")]
+
+
+def test_the_client_document_names_https_behind_a_proxy_that_ends_tls() -> None:
+    c = Connect(client_name="My blog", site=SITE)
+    doc = c.well_known("http", "blog.test", CLIENT_METADATA_PATH)
+    assert doc is not None
+    assert json.loads(doc.body)["client_id"] == f"{SITE}{CLIENT_METADATA_PATH}"
+    assert c.well_known("http", "other.test", CLIENT_METADATA_PATH) is None, "only its own site is assumed"

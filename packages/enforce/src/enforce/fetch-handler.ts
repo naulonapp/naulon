@@ -12,8 +12,18 @@ import { naulonMiddleware, type MiddlewareResult, type NaulonMiddlewareOptions }
 /** A built toll: `naulonMiddleware(opts)` for one site, or `naulonSites(opts)` for a platform. */
 export type NaulonCore = (req: Request) => Promise<MiddlewareResult>;
 
+/** The core every adapter runs. The toll fails open by contract, so anything that still throws is a
+ *  fault in the toll or in a hook it was given, and a reader must get the page and not a 500. */
 export function coreOf(opts: NaulonMiddlewareOptions | NaulonCore): NaulonCore {
-  return typeof opts === "function" ? opts : naulonMiddleware(opts);
+  const core = typeof opts === "function" ? opts : naulonMiddleware(opts);
+  return async (req) => {
+    try {
+      return await core(req);
+    } catch (err) {
+      console.error(`[naulon] the toll failed and the page was served: ${err instanceof Error ? err.message : String(err)}`);
+      return { response: null };
+    }
+  };
 }
 
 export function withNaulon(

@@ -108,3 +108,12 @@ test("the hosted quote is asked with observe=1, so a site with nobody to pay can
   );
   assert.match(asked, /[?&]observe=1(&|$)/);
 });
+
+test("httpQuoteSource: JSON that names nobody to pay is reported and serves the page", async () => {
+  for (const body of ["null", "{}", '{"x402":{"legs":[]}}']) {
+    const failures: string[] = [];
+    const source = httpQuoteSource("https://gate.example.com/q", "k", (async () => new Response(body)) as typeof fetch, (f) => void failures.push(f.reason));
+    assert.equal(await source.quote({}, "x", "read", { resource: "https://blog.example.com/essays/x" }), null, body);
+    assert.deepEqual(failures, ["the answer is not a quote"], body);
+  }
+});
