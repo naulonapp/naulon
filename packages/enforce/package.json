@@ -1,6 +1,6 @@
 {
   "name": "@naulon/enforce",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/naulonapp/naulon.git",
@@ -48,8 +48,8 @@
     "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@naulon/sdk": "^0.8.0",
-    "@naulon/shared": "^0.9.2",
+    "@naulon/sdk": "^0.8.1",
+    "@naulon/shared": "^0.9.3",
     "viem": "^2.56.0"
   },
   "peerDependencies": {

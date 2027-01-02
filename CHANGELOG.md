@@ -22,8 +22,9 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## v0.20.1
 
-Ships `@naulon/sdk` **0.8.1** and a gate image with the same fixes. The other packages accept it as they
-are, so `npm update @naulon/sdk` is enough.
+Ships `@naulon/sdk` **0.8.1**, with `@naulon/shared` **0.9.3**, `@naulon/enforce` **0.13.1**,
+`@naulon/wayfarer` **0.9.3** and `@naulon/wayfarer-mcp` **0.9.3** moved onto it, and a gate image with the
+same fixes.
 
 ### Fixed
 - `@naulon/sdk` reads a feed or sitemap with more than 1,000 escaped characters (`&amp;`, `&lt;`). The XML parser
