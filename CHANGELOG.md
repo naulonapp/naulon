@@ -20,6 +20,16 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## Unreleased
 
+### Fixed
+- `@naulon/sdk` reads a feed with more than 1,000 escaped characters (`&amp;`, `&lt;`). The XML parser
+  counted each one toward a limit meant for hostile documents and refused the whole feed, so a busy
+  publisher looked like one with no feed. A document whose own entities expand without bound is still
+  refused.
+
+### Security
+- `@naulon/sdk` moves to `fast-xml-parser` 5.12.2, and the gate image to patched releases of `hono`,
+  `ws`, `cross-spawn`, `css-what` and `domutils`.
+
 ## v0.20.0
 
 Ships `@naulon/enforce` **0.13.0** and `@naulon/shared` **0.9.2**, with `@naulon/wayfarer` **0.9.2** and
