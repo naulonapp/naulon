@@ -6,17 +6,9 @@
  * become the number 2026), attributes surface under `@_` so `<link href=…>` (Atom) is
  * reachable, and namespaced tags (`dc:creator`, `content:encoded`) keep their prefix.
  *
- * WHY WE STAY ON fast-xml-parser 4.x. `npm audit` flags 4.x for "XMLBuilder: XML Comment and
- * CDATA Injection via Unescaped Delimiters", and the only fix is 5.x — a major. That advisory
- * is against **XMLBuilder**, the WRITE side. This package imports `XMLParser` and nothing else
- * (there is no `XMLBuilder` anywhere in the tree), so the vulnerable API is never constructed
- * and the finding is unreachable. Taking a major on the parser that reads every publisher's
- * feed, to fix a writer we do not call, is the worse trade. Re-decide the moment anything here
- * EMITS xml: then the advisory is live and 5.x is mandatory, not optional.
- *
- * The second 4.x finding, "Quadratic CPU consumption scanning unterminated stop-node tags"
- * (GHSA-474x-hrwr-fgx4), is on the parse side but only with the non-default `stopNodes` option.
- * The config below sets no `stopNodes`, so it is unreachable too. Setting one makes it live.
+ * fast-xml-parser 5.x, never 4.x: 4.x counts `&amp;` and the other four built-in entities toward its
+ * limit of 1000 expansions and throws past it, so an ordinary long feed read as no feed at all. 5.x
+ * limits only the entities a document's own DTD declares, which is where an expansion attack is.
  */
 import { XMLParser } from "fast-xml-parser";
 

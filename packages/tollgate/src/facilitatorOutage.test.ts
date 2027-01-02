@@ -45,6 +45,8 @@ before(() => x402.setFacilitatorVerifyTimeoutForTest(300));
 after(() => {
   x402.setFacilitatorVerifyTimeoutForTest();
   server.close();
+  // The requests left hanging above would hold the process open for minutes.
+  server.closeAllConnections();
 });
 
 async function verifyWith(r: Reply) {
