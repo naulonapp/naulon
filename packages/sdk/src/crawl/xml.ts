@@ -7,7 +7,7 @@
  * reachable, and namespaced tags (`dc:creator`, `content:encoded`) keep their prefix.
  *
  * fast-xml-parser 5.x, never 4.x: 4.x counts `&amp;` and the other four built-in entities toward its
- * limit of 1000 expansions and throws past it, so an ordinary long feed read as no feed at all. 5.x
+ * limit of 1000 expansions and throws past it, so an ordinary long feed fails the whole crawl. 5.x
  * limits only the entities a document's own DTD declares, which is where an expansion attack is.
  */
 import { XMLParser } from "fast-xml-parser";
@@ -22,7 +22,7 @@ const parser = new XMLParser({
   processEntities: true,
 });
 
-/** Parse an XML document. Throws on malformed input (an adapter treats a throw as "no feed"). */
+/** Parse an XML document. Throws on malformed input, which fails the crawl or parse that asked. */
 export function parseXml(xml: string): Record<string, unknown> {
   return parser.parse(xml) as Record<string, unknown>;
 }

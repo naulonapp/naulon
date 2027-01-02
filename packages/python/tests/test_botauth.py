@@ -97,14 +97,31 @@ def test_a_strict_dns_name_on_443_is_allowed() -> None:
 
 def test_the_pinned_fetch_refuses_a_name_that_resolves_inward(monkeypatch: pytest.MonkeyPatch) -> None:
     import socket
+    import threading
+
+    # The patch is process-wide and another test's background worker may still be polling its gate, so
+    # only the connections this thread opens are counted.
+    caller = threading.get_ident()
+    connected: list[object] = []
+
+    def connect(address: object, *_a: object, **_k: object) -> None:
+        if threading.get_ident() == caller:
+            connected.append(address)
+        raise OSError("no network in this test")
+
+    monkeypatch.setattr(socket, "create_connection", connect)
+
+    def fetch_resolving_to(addr: str) -> None:
+        family = socket.AF_INET6 if ":" in addr else socket.AF_INET
+        monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(family, 1, 6, "", (addr, 443))])
+        assert botauth.pinned_fetch("https://evil.example/.well-known/http-message-signatures-directory") is None
 
     for addr in ("127.0.0.1", "10.66.0.2", "169.254.169.254", "192.168.1.1", "::1", "fd00::1"):
-        family = socket.AF_INET6 if ":" in addr else socket.AF_INET
-        monkeypatch.setattr(socket, "getaddrinfo", lambda *a, _f=family, _a=addr, **k: [(_f, 1, 6, "", (_a, 443))])
-        connected: list[object] = []
-        monkeypatch.setattr(socket, "create_connection", lambda *a, _c=connected, **k: _c.append(a) or None)
-        assert botauth.pinned_fetch("https://evil.example/.well-known/http-message-signatures-directory") is None
+        fetch_resolving_to(addr)
         assert connected == [], addr
+
+    fetch_resolving_to("93.184.216.34")
+    assert connected == [("93.184.216.34", 443)]
 
 
 def test_rotation_refetches_at_most_once_a_minute() -> None:

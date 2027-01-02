@@ -20,10 +20,15 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## Unreleased
 
+## v0.20.1
+
+Ships `@naulon/sdk` **0.8.1** and a gate image with the same fixes. The other packages accept it as they
+are, so `npm update @naulon/sdk` is enough.
+
 ### Fixed
-- `@naulon/sdk` reads a feed with more than 1,000 escaped characters (`&amp;`, `&lt;`). The XML parser
-  counted each one toward a limit meant for hostile documents and refused the whole feed, so a busy
-  publisher looked like one with no feed. A document whose own entities expand without bound is still
+- `@naulon/sdk` reads a feed or sitemap with more than 1,000 escaped characters (`&amp;`, `&lt;`). The XML parser
+  counted each one toward a limit meant for hostile documents and threw, so the crawl failed and none of
+  that publisher's articles were found. A document whose own entities expand without bound is still
   refused.
 
 ### Security
