@@ -12,8 +12,8 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.8",
-    "@naulon/sdk": "^0.8.0",
-    "@naulon/shared": "^0.9.2",
+    "@naulon/sdk": "^0.8.1",
+    "@naulon/shared": "^0.9.3",
     "hono": "^4.13.19"
   }
 }

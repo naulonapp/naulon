@@ -20,10 +20,16 @@ tags and the auto-generated notes on each GitHub Release.
 
 ## Unreleased
 
+## v0.20.1
+
+Ships `@naulon/sdk` **0.8.1**, with `@naulon/shared` **0.9.3**, `@naulon/enforce` **0.13.1**,
+`@naulon/wayfarer` **0.9.3** and `@naulon/wayfarer-mcp` **0.9.3** moved onto it, and a gate image with the
+same fixes.
+
 ### Fixed
-- `@naulon/sdk` reads a feed with more than 1,000 escaped characters (`&amp;`, `&lt;`). The XML parser
-  counted each one toward a limit meant for hostile documents and refused the whole feed, so a busy
-  publisher looked like one with no feed. A document whose own entities expand without bound is still
+- `@naulon/sdk` reads a feed or sitemap with more than 1,000 escaped characters (`&amp;`, `&lt;`). The XML parser
+  counted each one toward a limit meant for hostile documents and threw, so the crawl failed and none of
+  that publisher's articles were found. A document whose own entities expand without bound is still
   refused.
 
 ### Security
